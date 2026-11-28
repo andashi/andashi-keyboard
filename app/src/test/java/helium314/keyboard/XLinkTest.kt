@@ -6,6 +6,7 @@ import helium314.keyboard.latin.BuildConfig
 import helium314.keyboard.latin.common.Links
 import helium314.keyboard.latin.common.LocaleUtils.constructLocale
 import helium314.keyboard.latin.utils.getKnownDictionariesForLocale
+import org.junit.Assume.assumeTrue
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import java.io.File
@@ -18,7 +19,7 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. WTF?
     @Test fun knownDictionaries() {
-        if (BuildConfig.BUILD_TYPE == "runTests") return // don't spam requests to Codeberg on every PR update
+        assumeNetworkLinkCheck()
         val context = ApplicationProvider.getApplicationContext<App>()
         val urls = mutableSetOf<String>()
         context.assets.open("dictionaries_in_dict_repo.csv").reader().readLines().forEach { line ->
@@ -35,6 +36,7 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
     }
 
     @Test fun readmeLinks() {
+        assumeNetworkLinkCheck()
         val file = File("../README.md")
         val linkRegex = "(?:https?:\\/\\/.)?(?:www\\.)?[-a-zA-Z0-9@%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b(?:[-a-zA-Z0-9@:%_\\+.~#?&\\/\\/=]*)".toRegex()
         val links = linkRegex.findAll(file.readText())
@@ -45,6 +47,7 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
     }
 
     @Test fun layoutsLinks() {
+        assumeNetworkLinkCheck()
         val file = File("../layouts.md")
         val linkRegex = "(?:https?:\\/\\/.)?(?:www\\.)?[-a-zA-Z0-9@%._\\+~#=]{2,256}\\.[a-z]{2,6}\\b(?:[-a-zA-Z0-9@:%_\\+.~#?&\\/\\/=]*)".toRegex()
         val links = linkRegex.findAll(file.readText())
@@ -65,9 +68,17 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
     }
 
     @Test fun otherLinks() {
+        assumeNetworkLinkCheck()
         listOf(Links.LICENSE, Links.LAYOUT_WIKI_URL, Links.WIKI_URL, Links.CUSTOM_LAYOUTS, Links.CUSTOM_COLORS).forEach {
             checkLink(it)
         }
+    }
+
+    private fun assumeNetworkLinkCheck() {
+        assumeTrue(
+            "Run external link checks with :app:testDebugNoMinifyUnitTest --tests '*XLinkTest'",
+            BuildConfig.BUILD_TYPE != "runTests",
+        )
     }
 
     private fun checkLink(link: String) {
@@ -77,10 +88,6 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
         val connection = url.openConnection() as HttpURLConnection
         connection.requestMethod = "HEAD"
         val status = connection.responseCode
-        // Reddit refuses HEAD requests from hosted CI runners.
-        if (BuildConfig.BUILD_TYPE == "runTests" && url.host == "www.reddit.com" &&
-            status == HttpURLConnection.HTTP_FORBIDDEN
-        ) return
         if (status != HttpURLConnection.HTTP_OK)
             println("error checking $link")
         assertEquals(HttpURLConnection.HTTP_OK, status)
