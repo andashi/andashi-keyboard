@@ -11,7 +11,8 @@ appearance follows `appearance.glass.blur`, `.tint`, `.floor`, and `.scheme`,
 and the active light or dark palette's `surface`, `onSurface`,
 `onSurfaceVariant`, and `primary` roles. On Android 12 and later, devices
 with cross-window blur use it behind the keyboard. Other devices render its
-tint and floor.
+tint and floor. When a palette would make a label unreadable, the keyboard
+chooses a contrasting label and increases keybed opacity when needed.
 
 The microphone key switches to an Android voice input method when one is
 enabled, for example [Marmalade STT](https://github.com/maxwhipw/marmalade-stt-android).

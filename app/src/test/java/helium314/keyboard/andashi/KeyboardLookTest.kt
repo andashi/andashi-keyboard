@@ -4,7 +4,10 @@ package helium314.keyboard.andashi
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
 
+@RunWith(RobolectricTestRunner::class)
 class KeyboardLookTest {
     @Test
     fun `reads the shared glass fields from a JSONC launcher document`() {

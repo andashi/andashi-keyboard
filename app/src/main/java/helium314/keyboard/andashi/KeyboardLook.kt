@@ -32,23 +32,24 @@ internal data class KeyboardLook(
     }
 
     fun keybedColor(dark: Boolean, translucent: Boolean): Int {
-        // Keep contrast over other apps, which may have any background. The
-        // default alpha is that of the measured Andashi Hell keyboard theme.
-        val opacity = if (translucent) (.8f + (tint - .22f) * .5f).coerceIn(.76f, 1f) else 1f
-        val alpha = ((opacity + (1f - opacity) * floor) * 255).roundToInt()
-        return (alpha shl 24) or (colors(dark).background and 0x00ffffff)
+        val colors = colors(dark)
+        val alpha = if (translucent) colors.bedOpacity else 255
+        return (alpha shl 24) or (colors.background and 0x00ffffff)
     }
 
     fun colors(dark: Boolean): KeyboardColors {
         val roles = (if (dark) palette.dark else palette.light) ?: PaletteRoles()
         val text = roles.onSurface.argbOr(if (dark) 0xfffdf6fa else 0xff28131f)
+        // The default opacity is that of the measured Andashi Hell keyboard theme.
+        val opacity = (.8f + (tint - .22f) * .5f).coerceIn(.76f, 1f)
+        val requestedAlpha = ((opacity + (1f - opacity) * floor) * 255).roundToInt()
         return KeyboardColors(
             background = roles.surface.argbOr(if (dark) 0xff3a1b2e else 0xfffdf6fa),
             text = text,
             hint = roles.onSurfaceVariant.argbOr(if (dark) 0xf2fdf6fa else 0xff503240),
             key = if (dark) 0x29ffffff else 0x233a1b2e,
             accent = roles.primary.argbOr(if (dark) 0xff4e1b36 else 0xffe6b7cd),
-        )
+        ).withReadableLabels(requestedAlpha)
     }
 
     companion object {
@@ -121,7 +122,15 @@ internal data class PaletteRoles(
     fun valid(): Boolean = listOfNotNull(surface, onSurface, onSurfaceVariant, primary).all(ColorLiteral::matches)
 }
 
-internal data class KeyboardColors(val background: Int, val text: Int, val hint: Int, val key: Int, val accent: Int)
+internal data class KeyboardColors(
+    val background: Int,
+    val text: Int,
+    val hint: Int,
+    val key: Int,
+    val accent: Int,
+    val bedOpacity: Int = 255,
+    val actionIcon: Int = 0xffffffff.toInt(),
+)
 
 private val ColorLiteral = Regex("^#[0-9A-Fa-f]{6}$")
 
