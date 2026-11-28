@@ -376,6 +376,7 @@ class DefaultColors (
     private val gesture: Int = accent,
     private var keyboardBackground: Drawable? = null,
     private val actionKeyIcon: Int? = null,
+    private val preserveLabelContrast: Boolean = false,
 ) : Colors {
     private val navBar: Int
     /** brightened or darkened variant of [background], to be used if exact background color would be
@@ -383,7 +384,9 @@ class DefaultColors (
     private val adjustedBackground: Int
     /** further brightened or darkened variant of [adjustedBackground] */
     private val doubleAdjustedBackground: Int
-    private val adjustedSuggestionText = brightenOrDarken(suggestionText, true)
+    private val adjustedSuggestionText = if (preserveLabelContrast) suggestionText
+        else brightenOrDarken(suggestionText, true)
+    private val popupLabel: Int
 
     private val backgroundFilter = colorFilter(background)
     private val adjustedBackgroundFilter: ColorFilter
@@ -416,7 +419,17 @@ class DefaultColors (
             adjustedBackground = darken(background)
             doubleAdjustedBackground = darken(adjustedBackground)
         }
-        adjustedBackgroundStateList = pressedStateList(doubleAdjustedBackground, adjustedBackground)
+        val popupLabelAcrossStates = if (preserveLabelContrast) {
+            listOf(keyText, Color.WHITE, Color.BLACK).firstOrNull {
+                ColorUtils.calculateContrast(it, adjustedBackground) >= 4.5 &&
+                    ColorUtils.calculateContrast(it, doubleAdjustedBackground) >= 4.5
+            }
+        } else keyText
+        popupLabel = popupLabelAcrossStates ?: if (
+            ColorUtils.calculateContrast(Color.WHITE, adjustedBackground) >= 4.5
+        ) Color.WHITE else Color.BLACK
+        val pressedPopup = if (popupLabelAcrossStates == null) adjustedBackground else doubleAdjustedBackground
+        adjustedBackgroundStateList = pressedStateList(pressedPopup, adjustedBackground)
 
         val stripBackground: Int
         val pressedStripElementBackground: Int
@@ -479,7 +492,8 @@ class DefaultColors (
         TOOL_BAR_EXPAND_KEY_BACKGROUND, CLIPBOARD_SUGGESTION_BACKGROUND -> doubleAdjustedBackground
         GESTURE_TRAIL -> gesture
         KEY_TEXT, REMOVE_SUGGESTION_ICON, FUNCTIONAL_KEY_TEXT, KEY_ICON, EMOJI_KEY_TEXT,
-            POPUP_KEY_TEXT, POPUP_KEY_ICON, KEY_PREVIEW_TEXT, EMOJI_SEARCH_TEXT, CLIPBOARD_SUGGESTION_ICON -> keyText
+            EMOJI_SEARCH_TEXT, CLIPBOARD_SUGGESTION_ICON -> keyText
+        POPUP_KEY_TEXT, POPUP_KEY_ICON, KEY_PREVIEW_TEXT -> popupLabel
         KEY_HINT_TEXT -> keyHintText
         SPACE_BAR_TEXT -> spaceBarText
         FUNCTIONAL_KEY_BACKGROUND, EMOJI_SEARCH_BACKGROUND -> functionalKey

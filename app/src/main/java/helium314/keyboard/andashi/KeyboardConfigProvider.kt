@@ -57,10 +57,10 @@ class KeyboardConfigIngestProvider : KeyboardConfigProvider() {
         return try {
             ParcelFileDescriptor.open(upload, ParcelFileDescriptor.MODE_WRITE_ONLY, closeHandler) { error ->
                 try {
-                    if (error == null && upload.length() <= MaxUploadBytes) {
+                    if (error == null) {
                         val store = KeyboardLookStore.forUser(context)
                         val previous = store.read().look
-                        if (store.apply(upload.readBytes()) && store.read().look != previous) {
+                        if (store.applyUpload(upload, MaxUploadBytes) && store.read().look != previous) {
                             context.contentResolver.notifyChange(KeyboardLookStore.configUri(context), null)
                         }
                     }

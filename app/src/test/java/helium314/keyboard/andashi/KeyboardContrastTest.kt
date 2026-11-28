@@ -2,8 +2,11 @@
 package helium314.keyboard.andashi
 
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import androidx.core.graphics.ColorUtils
 import helium314.keyboard.latin.utils.brightenOrDarken
+import helium314.keyboard.latin.common.ColorType
+import helium314.keyboard.latin.common.DefaultColors
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -64,6 +67,30 @@ class KeyboardContrastTest {
         assertReadableSpaceBar(look, dark = false)
         assertReadableSpaceBar(KeyboardLook(), dark = false)
         assertReadableSpaceBar(KeyboardLook(), dark = true)
+    }
+
+    @Test
+    fun `middle gray glass keeps the popup preview and suggestions legible`() {
+        val look = KeyboardLook(floor = 1f, palette = KeyboardPalette(
+            dark = PaletteRoles(surface = "#777777", onSurface = "#000000"),
+        ))
+        val colors = look.colors(dark = true)
+        val theme = DefaultColors(
+            themeStyle = "Material", hasKeyBorders = false, accent = colors.accent,
+            background = colors.background, keyBackground = colors.key,
+            functionalKey = colors.key, spaceBar = colors.spaceBar,
+            keyText = colors.text, keyHintText = colors.hint,
+            keyboardBackground = ColorDrawable(Color.TRANSPARENT), actionKeyIcon = colors.actionIcon,
+            preserveLabelContrast = true,
+        )
+        for ((label, bg) in listOf(
+            ColorType.POPUP_KEY_TEXT to ColorType.POPUP_KEYS_BACKGROUND,
+            ColorType.KEY_PREVIEW_TEXT to ColorType.KEY_PREVIEW_BACKGROUND,
+        )) {
+            assertTrue(label.name, ColorUtils.calculateContrast(theme.get(label), theme.get(bg)) >= 4.5)
+        }
+        assertTrue("suggestion label",
+            ColorUtils.calculateContrast(theme.get(ColorType.SUGGESTED_WORD), colors.background) >= 4.5)
     }
 
     private fun assertReadableSpaceBar(look: KeyboardLook, dark: Boolean) {

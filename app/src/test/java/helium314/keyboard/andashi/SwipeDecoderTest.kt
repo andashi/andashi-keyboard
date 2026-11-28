@@ -30,6 +30,13 @@ class SwipeDecoderTest {
     }
 
     @Test
+    fun recognizesDecomposedLettersAndReturnsTheOriginalDictionaryWord() {
+        val word = "u\u0308ber"
+        val decoder = decoder(word to 230)
+        assertEquals(word, decoder.decode(stroke("uber"), qwerty).firstOrNull()?.word)
+    }
+
+    @Test
     fun ranksAnOffsetStrokeAgainstTheActualSplitLayout() {
         val split = qwerty.mapValues { (_, point) ->
             SwipePoint(point.x + if (point.x >= 4.5f) 5f else 0f, point.y)

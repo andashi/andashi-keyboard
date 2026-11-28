@@ -19,13 +19,19 @@ The microphone key switches to an Android voice input method when one is
 enabled, for example [Marmalade STT](https://github.com/maxwhipw/marmalade-stt-android).
 That separate input method handles speech recognition.
 
-To apply or read the look from an ADB shell:
+To apply and verify the look from an ADB shell:
 
 ```sh
 adb shell content write --uri content://org.andashi.keyboard.config-ingest/launcher.json < launcher.json
-adb shell content query --uri content://org.andashi.keyboard.state/config
+sha256sum launcher.json
 adb shell content query --uri content://org.andashi.keyboard.state/diagnostics
 ```
+
+The provider applies the file asynchronously. Poll diagnostics until
+`configSha256` matches the uploaded file. When the matching report shows
+`success: true`, read the settings with
+`adb shell content query --uri content://org.andashi.keyboard.state/config`.
+A matching report with `success: false` describes the rejection.
 
 In a debug build, use `org.andashi.keyboard.debug` instead.
 

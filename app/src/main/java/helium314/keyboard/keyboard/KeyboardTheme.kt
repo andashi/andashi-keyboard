@@ -161,6 +161,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 keyHintText = colors.hint,
                 keyboardBackground = ColorDrawable(Color.TRANSPARENT),
                 actionKeyIcon = colors.actionIcon,
+                preserveLabelContrast = true,
             )
         }
 

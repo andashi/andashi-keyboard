@@ -17,6 +17,7 @@ internal data class KeyboardLookState(
     val look: KeyboardLook = KeyboardLook(),
     val success: Boolean = true,
     val configSha256: String? = null,
+    val failureCode: String = "invalid-keyboard-look",
 ) {
     fun config() = buildJsonObject {
         put("schemaVersion", 2)
@@ -36,7 +37,7 @@ internal data class KeyboardLookState(
     fun diagnostics() = buildJsonObject {
         put("success", success)
         configSha256?.let { put("configSha256", it) }
-        if (!success) put("code", "invalid-keyboard-look")
+        if (!success) put("code", failureCode)
     }
 }
 
@@ -49,10 +50,32 @@ internal class KeyboardLookStore(private val stateFile: File) {
 
     @Synchronized
     @Throws(IOException::class)
+    fun applyUpload(file: File, maxBytes: Long): Boolean {
+        if (file.length() <= maxBytes) return apply(file.readBytes())
+        // Hash in chunks so rejected input still has a receipt without allocating its full size.
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+            while (true) {
+                val count = input.read(buffer)
+                if (count < 0) break
+                digest.update(buffer, 0, count)
+            }
+        }
+        return persist(KeyboardLookState(current.look, false, digest.digest().hex(), "keyboard-look-too-large"))
+    }
+
+    @Synchronized
+    @Throws(IOException::class)
     fun apply(document: ByteArray): Boolean {
         val candidate = KeyboardLook.parse(document.decodeToString(), current.look)
-        val hash = MessageDigest.getInstance("SHA-256").digest(document).joinToString("") { "%02x".format(it) }
-        val next = KeyboardLookState(candidate ?: current.look, candidate != null, hash)
+        val hash = MessageDigest.getInstance("SHA-256").digest(document).hex()
+        return persist(KeyboardLookState(candidate ?: current.look, candidate != null, hash))
+    }
+
+    private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
+
+    private fun persist(next: KeyboardLookState): Boolean {
         val payload = buildJsonObject {
             put("config", next.config())
             put("diagnostics", next.diagnostics())
@@ -81,6 +104,7 @@ internal class KeyboardLookStore(private val stateFile: File) {
             KeyboardLookState(
                 look, report.getValue("success").jsonPrimitive.booleanOrNull == true,
                 report["configSha256"]?.jsonPrimitive?.content,
+                report["code"]?.jsonPrimitive?.content ?: "invalid-keyboard-look",
             )
         } catch (_: IOException) {
             KeyboardLookState(success = false)

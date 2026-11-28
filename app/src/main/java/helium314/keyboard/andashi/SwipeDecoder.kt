@@ -27,7 +27,7 @@ class SwipeDecoder(private val locale: Locale, words: List<SwipeWord>) {
     private val byEndpoints = buildMap<Endpoints, MutableList<Entry>> {
         val letterCache = HashMap<Int, Letter>()
         wordLoop@ for (word in words) {
-            val lower = word.word.lowercase(locale)
+            val lower = Normalizer.normalize(word.word.lowercase(locale), Normalizer.Form.NFC)
             val letters = ArrayList<Letter>(lower.length)
             var offset = 0
             while (offset < lower.length) {
