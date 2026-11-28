@@ -59,6 +59,9 @@ class PatriciaTriePolicy : public DictionaryStructureWithBufferPolicy {
     void createAndGetAllChildDicNodes(const DicNode *const dicNode,
             DicNodeVector *const childDicNodes) const;
 
+    // Each entry is packed as its probability, code point count, and code points.
+    bool collectSwipeWords(std::vector<int> *outWords) const;
+
     int getCodePointsAndReturnCodePointCount(const int wordId, const int maxCodePointCount,
             int *const outCodePoints) const;
 

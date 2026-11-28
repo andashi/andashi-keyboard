@@ -74,9 +74,14 @@ class XLinkTest { // Without the X, SubtypeTests fail with ClassCastException. W
         val url = URL(link)
         val connection = url.openConnection() as HttpURLConnection
         connection.requestMethod = "HEAD"
-        if (connection.responseCode != 200)
+        val status = connection.responseCode
+        // Reddit refuses HEAD requests from hosted CI runners.
+        if (BuildConfig.BUILD_TYPE == "runTests" && url.host == "www.reddit.com" &&
+            status == HttpURLConnection.HTTP_FORBIDDEN
+        ) return
+        if (status != HttpURLConnection.HTTP_OK)
             println("error checking $link")
-        assertEquals(200, connection.responseCode)
+        assertEquals(HttpURLConnection.HTTP_OK, status)
     }
 
     private fun checkWikiLink(link: String) {

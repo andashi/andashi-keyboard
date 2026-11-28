@@ -34,6 +34,7 @@ import android.view.inputmethod.InlineSuggestionsRequest;
 import android.view.inputmethod.InlineSuggestionsResponse;
 import android.view.inputmethod.InputMethodSubtype;
 
+import helium314.keyboard.andashi.KeyboardGlass;
 import helium314.keyboard.accessibility.AccessibilityUtils;
 import helium314.keyboard.compat.ConfigurationCompatKt;
 import helium314.keyboard.compat.EditorInfoCompatUtils;
@@ -138,6 +139,7 @@ public class LatinIME extends InputMethodService implements
 
     // TODO: Move these {@link View}s to {@link KeyboardSwitcher}.
     private View mInputView;
+    private KeyboardGlass mKeyboardGlass;
     private InsetsOutlineProvider mInsetsUpdater;
     private SuggestionStripView mSuggestionStripView;
 
@@ -549,6 +551,13 @@ public class LatinIME extends InputMethodService implements
         super.onCreate();
 
         loadSettings();
+        mKeyboardGlass = new KeyboardGlass(this, () -> {
+            mKeyboardSwitcher.setThemeNeedsReload();
+            mKeyboardSwitcher.updateKeyboardTheme(mDisplayContext);
+            if (isInputViewShown() && mKeyboardSwitcher.getMainKeyboardView() != null)
+                mKeyboardSwitcher.reloadMainKeyboard();
+        });
+        mKeyboardGlass.start();
         mClipboardHistoryManager.onCreate();
         mHandler.onCreate();
         if (FoldableUtils.INSTANCE.isFoldable())
@@ -692,6 +701,7 @@ public class LatinIME extends InputMethodService implements
 
     @Override
     public void onDestroy() {
+        mKeyboardGlass.stop();
         mClipboardHistoryManager.onDestroy();
         mDictionaryFacilitator.closeDictionaries();
         mSettings.onDestroy();
@@ -758,6 +768,7 @@ public class LatinIME extends InputMethodService implements
     public void setInputView(final View view) {
         super.setInputView(view);
         mInputView = view;
+        if (mKeyboardGlass != null) mKeyboardGlass.attach(view);
         mInsetsUpdater = ViewOutlineProviderUtilsKt.setInsetsOutlineProvider(view);
         KtxKt.updateSoftInputWindowLayoutParameters(this, mInputView);
         updateSuggestionStripView(view);
@@ -1002,6 +1013,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onWindowShown() {
         super.onWindowShown();
+        if (mKeyboardGlass != null) mKeyboardGlass.show();
         if (isInputViewShown()) {
             if (mInputView != null && Settings.getValues().mIsFloatingKeyboard)
                 FloatingKeyboardUtils.setFloating(mInputView);
@@ -1013,6 +1025,7 @@ public class LatinIME extends InputMethodService implements
     @Override
     public void onWindowHidden() {
         super.onWindowHidden();
+        if (mKeyboardGlass != null) mKeyboardGlass.hide();
         Log.i(TAG, "onWindowHidden");
         final MainKeyboardView mainKeyboardView = mKeyboardSwitcher.getMainKeyboardView();
         if (mainKeyboardView != null) {
@@ -1195,6 +1208,7 @@ public class LatinIME extends InputMethodService implements
             // for some reason setting contentTopInsets and visibleTopInsets broke somewhere along the
             // way from OpenBoard to HeliBoard (GH-702, GH-1455), but not setting anything seems to work
             mInsetsUpdater.setInsets(outInsets);
+            if (mKeyboardGlass != null) mKeyboardGlass.onInsets(false);
             return;
         }
         final int stripHeight = mKeyboardSwitcher.isShowingStripContainer() ? mKeyboardSwitcher.getStripContainer().getHeight() : 0;
@@ -1229,6 +1243,9 @@ public class LatinIME extends InputMethodService implements
         outInsets.contentTopInsets = visibleTopY;
         outInsets.visibleTopInsets = visibleTopY;
         mInsetsUpdater.setInsets(outInsets);
+        if (mKeyboardGlass != null)
+            mKeyboardGlass.onInsets(visibleKeyboardView.isShown() && !isFullscreenMode()
+                    && !Settings.getValues().mIsFloatingKeyboard);
     }
 
     public void startShowingInputView(final boolean needsToLoadKeyboard) {

@@ -8,12 +8,14 @@ package helium314.keyboard.keyboard
 import android.content.Context
 import android.content.SharedPreferences
 import android.graphics.Color
+import android.graphics.drawable.ColorDrawable
 import android.graphics.drawable.Drawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import helium314.keyboard.andashi.KeyboardLookStore
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.AllColors
 import helium314.keyboard.latin.common.ColorType
@@ -141,7 +143,26 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS)
             val themeStyle = prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE)
 
-            return getThemeColors(themeName!!, themeStyle!!, context, prefs, isNight)
+            val baseColors = getThemeColors(themeName!!, themeStyle!!, context, prefs, isNight)
+            if (SettingsActivity.forceTheme != null || SettingsActivity.forceNight != null) return baseColors
+            val look = KeyboardLookStore.forUser(context).read().look
+            val dark = look.usesDarkSurface(ResourceUtils.isNight(context.resources))
+            val colors = look.colors(dark)
+            return DefaultColors(
+                themeStyle = baseColors.themeStyle,
+                hasKeyBorders = baseColors.hasKeyBorders,
+                accent = colors.accent,
+                background = look.keybedColor(dark, translucent = false),
+                keyBackground = colors.key,
+                functionalKey = colors.key,
+                spaceBar = colors.spaceBar,
+                spaceBarText = colors.spaceBarText,
+                keyText = colors.text,
+                keyHintText = colors.hint,
+                keyboardBackground = ColorDrawable(Color.TRANSPARENT),
+                actionKeyIcon = colors.actionIcon,
+                preserveLabelContrast = true,
+            )
         }
 
         private fun getThemeColors(themeName: String, themeStyle: String, context: Context, prefs: SharedPreferences, isNight: Boolean): Colors {

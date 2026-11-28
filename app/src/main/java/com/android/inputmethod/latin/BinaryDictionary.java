@@ -13,6 +13,7 @@ import android.util.SparseArray;
 
 import androidx.annotation.NonNull;
 
+import helium314.keyboard.andashi.SwipeWord;
 import helium314.keyboard.latin.dictionary.Dictionary;
 import helium314.keyboard.latin.NgramContext;
 import helium314.keyboard.latin.SuggestedWords.SuggestedWordInfo;
@@ -177,6 +178,7 @@ public final class BinaryDictionary extends Dictionary {
             ArrayList<int[]> outShortcutTargets, ArrayList<Integer> outShortcutProbabilities);
     private static native int getNextWordNative(long dict, int token, int[] outCodePoints,
             boolean[] outIsBeginningOfSentence);
+    private static native int[] readPackedSwipeWordsNative(long dict);
     private static native void getSuggestionsNative(long dict, long proximityInfo,
             long traverseSession, int[] xCoordinates, int[] yCoordinates, int[] times,
             int[] pointerIds, int[] inputCodePoints, int inputSize, int[] suggestOptions,
@@ -427,6 +429,33 @@ public final class BinaryDictionary extends Dictionary {
         final String word = StringUtils.getStringFromNullTerminatedCodePointArray(codePoints);
         return new GetNextWordPropertyResult(
                 getWordProperty(word, isBeginningOfSentence[0]), nextToken);
+    }
+
+    /** Enumerates unigram text and frequency without decoding shortcuts or n-grams. */
+    public synchronized ArrayList<SwipeWord> readSwipeWords() {
+        final ArrayList<SwipeWord> words = new ArrayList<>();
+        final int[] packed = readPackedSwipeWordsNative(mNativeDict);
+        if (packed != null) {
+            for (int offset = 0; offset < packed.length; ) {
+                final int probability = packed[offset++];
+                final int count = packed[offset++];
+                words.add(new SwipeWord(new String(packed, offset, count), probability));
+                offset += count;
+            }
+            return words;
+        }
+        final int[] codePoints = new int[DICTIONARY_MAX_WORD_LENGTH];
+        final boolean[] isBeginningOfSentence = new boolean[1];
+        int token = 0;
+        do {
+            Arrays.fill(codePoints, 0);
+            token = getNextWordNative(mNativeDict, token, codePoints, isBeginningOfSentence);
+            if (isBeginningOfSentence[0] || codePoints[1] == 0) continue;
+            final String word = StringUtils.getStringFromNullTerminatedCodePointArray(codePoints);
+            final int probability = getFrequency(word);
+            if (probability > 0) words.add(new SwipeWord(word, probability));
+        } while (token != 0);
+        return words;
     }
 
     // Add a unigram entry to binary dictionary with unigram attributes in native code.

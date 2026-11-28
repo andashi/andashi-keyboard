@@ -1,4 +1,41 @@
-# HeliBoard
+# Andashi Keyboard
+
+Andashi Keyboard is a GPL-3.0 fork of HeliBoard 4.1. Glide typing is on by
+default for layouts with a compatible word dictionary. It decodes each word
+locally using the active key positions, including on split layouts. Turn off
+**Glide typing** under **Gesture typing** in the keyboard settings. Existing
+compatible gesture libraries can still be selected in Advanced settings.
+
+The keyboard uses the shared Andashi Home look from `launcher.json`. Its
+appearance follows `appearance.glass.blur`, `.tint`, `.floor`, and `.scheme`,
+and the active light or dark palette's `surface`, `onSurface`,
+`onSurfaceVariant`, and `primary` roles. On Android 12 and later, devices
+with cross-window blur use it behind the keyboard. Other devices render its
+tint and floor. When a palette would make a label unreadable, the keyboard
+chooses a contrasting label and increases keybed opacity when needed. The space
+bar uses its own contrasting tint so its shape stays visible against the bed.
+
+The microphone key switches to an Android voice input method when one is
+enabled, for example [Marmalade STT](https://github.com/maxwhipw/marmalade-stt-android).
+That separate input method handles speech recognition.
+
+To apply and verify the look from an ADB shell:
+
+```sh
+adb shell content write --uri content://org.andashi.keyboard.config-ingest/launcher.json < launcher.json
+sha256sum launcher.json
+adb shell content query --uri content://org.andashi.keyboard.state/diagnostics
+```
+
+The provider applies the file asynchronously. Poll diagnostics until
+`configSha256` matches the uploaded file. When the matching report shows
+`success: true`, read the settings with
+`adb shell content query --uri content://org.andashi.keyboard.state/config`.
+A matching report with `success: false` describes the rejection.
+
+In a debug build, use `org.andashi.keyboard.debug` instead.
+
+## HeliBoard
 HeliBoard is a privacy-conscious and customizable open-source keyboard, based on AOSP / OpenBoard.
 Does not use internet permission, and thus is 100% offline.
 
@@ -36,11 +73,7 @@ Does not use internet permission, and thus is 100% offline.
   <li>Customize keyboard <a href="https://github.com/HeliBorg/HeliBoard/blob/main/layouts.md">layouts</a> (only available when disabling <i>use system languages</i>)</li>
   <li>Customize special layouts, like symbols, number,  or functional key layout</li>
   <li>Multilingual typing</li>
-  <li>Glide typing (<i>only with closed source library</i> ☹️)</li>
-  <ul>
-    <li>library not included in the app, as there is no compatible open source library available</li>
-    <li>can be extracted from GApps packages ("<i>swypelibs</i>"), or downloaded <a href="https://github.com/erkserkserks/openboard/tree/46fdf2b550035ca69299ce312fa158e7ade36967/app/src/main/jniLibs">here</a> (click on the file and then "raw" or the tiny download button)</li>
-  </ul>
+  <li>Offline glide typing</li>
   <li>Clipboard history</li>
   <li>One-handed mode</li>
   <li>Split keyboard</li>
@@ -84,7 +117,7 @@ You can share your themes, layouts and dictionaries with other people:
   * this applies to main keyboard layouts and to special layouts adjustable in advanced settings
   * see [layouts.md](layouts.md) for details
   * you can share custom layouts in a separate [discussion section](https://github.com/HeliBorg/HeliBoard/discussions/categories/custom-layout)
-  * [Roccobot's Layout Maker](https://roccobot.github.io/HeliBoard-RLM/) is a browser-based editor for json layout files
+  * [Roccobot’s Layout Maker](https://github.com/HeliBorg/HeliBoard/discussions/2494) is a browser-based editor for json layout files
 * Creating dictionaries is a little more work
   * first you will need a wordlist, as described [here](https://codeberg.org/Helium314/aosp-dictionaries/src/branch/main/wordlists/sample.combined) and in the repository readme
   * the you need to compile the dictionary using [external tools](https://github.com/remi0s/aosp-dictionary-tools)

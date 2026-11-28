@@ -9,6 +9,7 @@ import android.Manifest
 import android.content.Context
 import android.provider.UserDictionary
 import android.util.LruCache
+import helium314.keyboard.andashi.SwipePoint
 import helium314.keyboard.keyboard.Keyboard
 import helium314.keyboard.keyboard.emoji.SupportedEmojis
 import helium314.keyboard.latin.DictionaryFacilitator.DictionaryInitializationListener
@@ -23,6 +24,7 @@ import helium314.keyboard.latin.common.splitOnWhitespace
 import helium314.keyboard.latin.dictionary.AppsBinaryDictionary
 import helium314.keyboard.latin.dictionary.ContactsBinaryDictionary
 import helium314.keyboard.latin.dictionary.Dictionary
+import helium314.keyboard.latin.dictionary.DictionaryCollection
 import helium314.keyboard.latin.dictionary.DictionaryFactory
 import helium314.keyboard.latin.dictionary.DictionaryStats
 import helium314.keyboard.latin.dictionary.ExpandableBinaryDictionary
@@ -31,6 +33,7 @@ import helium314.keyboard.latin.permissions.PermissionsUtil
 import helium314.keyboard.latin.personalization.UserHistoryDictionary
 import helium314.keyboard.latin.settings.Settings
 import helium314.keyboard.latin.settings.SettingsValuesForSuggestion
+import helium314.keyboard.latin.utils.JniUtils
 import helium314.keyboard.latin.utils.Log
 import helium314.keyboard.latin.utils.SubtypeSettings
 import helium314.keyboard.latin.utils.SuggestionResults
@@ -255,6 +258,9 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
 
                 listener?.onUpdateMainDictionaryAvailability(hasAtLeastOneInitializedMainDictionary())
                 latchForWaitingLoadingMainDictionary.countDown()
+                if (listener != null && Settings.getValues().mGestureInputEnabled && !JniUtils.sHaveGestureLib) {
+                    dictGroupsWithNewMainDict.forEach { (_, mainDict) -> mainDict.prepareSwipeDecoder() }
+                }
             } catch (e: Throwable) {
                 Log.e(TAG, "could not initialize main dictionaries for $locales", e)
             }
@@ -486,6 +492,9 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         composedData: ComposedData, ngramContext: NgramContext, keyboard: Keyboard,
         settingsValuesForSuggestion: SettingsValuesForSuggestion, sessionId: Int, inputStyle: Int
     ): SuggestionResults {
+        if (composedData.mIsBatchMode && !JniUtils.sHaveGestureLib) {
+            return getSwipeSuggestions(composedData, ngramContext, keyboard, settingsValuesForSuggestion)
+        }
         val proximityInfoHandle = keyboard.proximityInfo.nativeProximityInfo
         val weightOfLangModelVsSpatialModel = floatArrayOf(Dictionary.NOT_A_WEIGHT_OF_LANG_MODEL_VS_SPATIAL_MODEL)
 
@@ -514,6 +523,43 @@ class DictionaryFacilitatorImpl : DictionaryFacilitator {
         includeAtLeastTwoWordSuggestions(suggestionResults, suggestionsArray, composedData.mTypedWord)
 
         return suggestionResults
+    }
+
+    private fun getSwipeSuggestions(
+        composedData: ComposedData, ngramContext: NgramContext, keyboard: Keyboard,
+        settings: SettingsValuesForSuggestion,
+    ): SuggestionResults {
+        val results = SuggestionResults(
+            SuggestedWords.MAX_SUGGESTIONS, ngramContext.isBeginningOfSentenceContext, false
+        )
+        val pointers = composedData.mInputPointers
+        if (pointers.pointerSize < 2 || keyboard.mMostCommonKeyWidth <= 0) return results
+
+        val width = keyboard.mMostCommonKeyWidth.toFloat()
+        val height = keyboard.mMostCommonKeyHeight.coerceAtLeast(1).toFloat()
+        // The existing pointer tracker can collect multiple fingers. Decode the first stroke.
+        val pointerId = pointers.pointerIds[0]
+        val trace = (0 until pointers.pointerSize).filter { pointers.pointerIds[it] == pointerId }.map {
+            SwipePoint(pointers.xCoordinates[it] / width, pointers.yCoordinates[it] / height)
+        }
+        val groups = dictionaryGroups
+        for (group in groups) {
+            val dictionary = group.getDict(Dictionary.TYPE_MAIN) as? DictionaryCollection ?: continue
+            val keys = buildMap {
+                for (key in keyboard.sortedKeys) {
+                    if (!Character.isLetter(key.code)) continue
+                    val point = SwipePoint(key.hitBox.exactCenterX() / width, key.hitBox.exactCenterY() / height)
+                    put(key.code, point)
+                    put(String(Character.toChars(key.code)).lowercase(group.locale).codePointAt(0), point)
+                }
+            }
+            val weight = group.getWeightForLocale(groups, true)
+            val suggestions = dictionary.getSwipeSuggestions(trace, keys, settings.mBlockPotentiallyOffensive, weight)
+                .filterNot { isBlacklisted(it.word) }
+            results.addAll(suggestions)
+            results.mRawSuggestions?.addAll(suggestions)
+        }
+        return results
     }
 
     private fun getSuggestions(

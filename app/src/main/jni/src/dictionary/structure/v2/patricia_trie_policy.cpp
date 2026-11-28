@@ -57,6 +57,63 @@ void PatriciaTriePolicy::createAndGetAllChildDicNodes(const DicNode *const dicNo
     }
 }
 
+namespace {
+
+class SwipeWordCollector : public DynamicPtReadingHelper::TraversingEventListener {
+ public:
+    SwipeWordCollector(const DynamicPtReadingHelper &reader, std::vector<int> *outWords)
+            : mReader(reader), mOutWords(outWords), mPrefix(), mPrefixLengths() {}
+
+    bool onDescend(const int /* ptNodeArrayPos */) override {
+        mPrefixLengths.push_back(mPrefix.size());
+        // The first descent enters the root array and has no parent letter.
+        if (mPrefixLengths.size() > 1) {
+            const PtNodeParams parent = mReader.getPtNodeParams();
+            const int count = parent.getCodePointCount();
+            if (count <= 0 || mPrefixLengths.size() > MAX_WORD_LENGTH + 1) return false;
+            const size_t prefixCapacity = MAX_WORD_LENGTH - mPrefix.size();
+            const size_t toCopy = std::min(static_cast<size_t>(count), prefixCapacity);
+            mPrefix.insert(mPrefix.end(), parent.getCodePoints(), parent.getCodePoints() + toCopy);
+        }
+        return true;
+    }
+
+    bool onAscend() override {
+        mPrefix.resize(mPrefixLengths.back());
+        mPrefixLengths.pop_back();
+        return true;
+    }
+
+    bool onReadingPtNodeArrayTail() override { return true; }
+
+    bool onVisitingPtNode(const PtNodeParams *const node) override {
+        if (!node->isTerminal() || node->isNotAWord() || node->getProbability() <= 0) return true;
+        const int count = node->getCodePointCount();
+        const int length = mPrefix.size() + count;
+        if (length < 2 || length > MAX_WORD_LENGTH) return true;
+        mOutWords->push_back(node->getProbability());
+        mOutWords->push_back(length);
+        mOutWords->insert(mOutWords->end(), mPrefix.begin(), mPrefix.end());
+        mOutWords->insert(mOutWords->end(), node->getCodePoints(), node->getCodePoints() + count);
+        return true;
+    }
+
+ private:
+    const DynamicPtReadingHelper &mReader;
+    std::vector<int> *const mOutWords;
+    std::vector<int> mPrefix;
+    std::vector<size_t> mPrefixLengths;
+};
+
+} // namespace
+
+bool PatriciaTriePolicy::collectSwipeWords(std::vector<int> *outWords) const {
+    DynamicPtReadingHelper reader(&mPtNodeReader, &mPtNodeArrayReader);
+    reader.initWithPtNodeArrayPos(getRootPosition());
+    SwipeWordCollector collector(reader, outWords);
+    return reader.traverseAllPtNodesInPostorderDepthFirstManner(&collector);
+}
+
 int PatriciaTriePolicy::getCodePointsAndReturnCodePointCount(const int wordId,
         const int maxCodePointCount, int *const outCodePoints) const {
     return getCodePointsAndProbabilityAndReturnCodePointCount(wordId, maxCodePointCount,

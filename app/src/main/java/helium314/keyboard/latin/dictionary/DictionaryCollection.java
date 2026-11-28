@@ -6,6 +6,7 @@
 
 package helium314.keyboard.latin.dictionary;
 
+import helium314.keyboard.andashi.SwipePoint;
 import helium314.keyboard.latin.NgramContext;
 import helium314.keyboard.latin.SuggestedWords.SuggestedWordInfo;
 import helium314.keyboard.latin.common.ComposedData;
@@ -17,6 +18,8 @@ import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Locale;
+import java.util.List;
+import java.util.Map;
 
 /**
  * Class for a collection of dictionaries that behave like one dictionary.
@@ -60,6 +63,29 @@ public final class DictionaryCollection extends Dictionary {
             if (null != sugg) suggestions.addAll(sugg);
         }
         return suggestions;
+    }
+
+    private ReadOnlyBinaryDictionary getSwipeDictionary() {
+        for (final Dictionary dictionary : mDictionaries) {
+            if (Dictionary.TYPE_MAIN.equals(dictionary.mDictType)
+                    && dictionary instanceof ReadOnlyBinaryDictionary) {
+                return (ReadOnlyBinaryDictionary) dictionary;
+            }
+        }
+        return null;
+    }
+
+    public void prepareSwipeDecoder() {
+        final ReadOnlyBinaryDictionary dictionary = getSwipeDictionary();
+        if (dictionary != null) dictionary.prepareSwipeDecoder();
+    }
+
+    public List<SuggestedWordInfo> getSwipeSuggestions(final List<SwipePoint> trace,
+            final Map<Integer, SwipePoint> keys, final boolean blockOffensive,
+            final float localeWeight) {
+        final ReadOnlyBinaryDictionary dictionary = getSwipeDictionary();
+        return dictionary == null ? Collections.emptyList()
+                : dictionary.getSwipeSuggestions(trace, keys, blockOffensive, localeWeight);
     }
 
     @Override

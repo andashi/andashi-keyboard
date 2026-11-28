@@ -13,6 +13,7 @@ import android.os.Message;
 import helium314.keyboard.latin.LatinIME;
 import helium314.keyboard.latin.SuggestedWords;
 import helium314.keyboard.latin.common.InputPointers;
+import helium314.keyboard.latin.utils.JniUtils;
 
 /**
  * A helper to manage deferred tasks for the input logic.
@@ -25,6 +26,7 @@ class InputLogicHandler implements Handler.Callback {
     private boolean mInBatchInput; // synchronized using {@link #mLock}.
 
     private static final int MSG_GET_SUGGESTED_WORDS = 1;
+    private static final int MSG_SWIPE_PREVIEW = 2;
 
     public InputLogicHandler(final LatinIME.UIHandler latinIMEHandler, final InputLogic inputLogic) {
         final HandlerThread handlerThread = new HandlerThread(
@@ -46,7 +48,7 @@ class InputLogicHandler implements Handler.Callback {
     // Called on the Non-UI handler thread by the Handler code.
     @Override
     public boolean handleMessage(final Message msg) {
-        if (msg.what == MSG_GET_SUGGESTED_WORDS)
+        if (msg.what == MSG_GET_SUGGESTED_WORDS || msg.what == MSG_SWIPE_PREVIEW)
             ((Runnable)msg.obj).run();
         return true;
     }
@@ -82,10 +84,18 @@ class InputLogicHandler implements Handler.Callback {
                 return;
             }
             mInputLogic.mWordComposer.setBatchInputPointers(batchPointers);
-            getSuggestedWords(() -> mInputLogic.getSuggestedWords(
-                isTailBatchInput ? SuggestedWords.INPUT_STYLE_TAIL_BATCH : SuggestedWords.INPUT_STYLE_UPDATE_BATCH, sequenceNumber,
-                suggestedWords -> showGestureSuggestionsWithPreviewVisuals(suggestedWords, isTailBatchInput))
-            );
+            final Runnable suggest = () -> mInputLogic.getSuggestedWords(
+                    isTailBatchInput ? SuggestedWords.INPUT_STYLE_TAIL_BATCH : SuggestedWords.INPUT_STYLE_UPDATE_BATCH,
+                    sequenceNumber, suggestedWords ->
+                            showGestureSuggestionsWithPreviewVisuals(suggestedWords, isTailBatchInput));
+            if (JniUtils.sHaveGestureLib) {
+                getSuggestedWords(suggest);
+            } else {
+                // A newer stroke already contains every point from a queued preview.
+                mNonUIThreadHandler.removeMessages(MSG_SWIPE_PREVIEW);
+                final int message = isTailBatchInput ? MSG_GET_SUGGESTED_WORDS : MSG_SWIPE_PREVIEW;
+                mNonUIThreadHandler.obtainMessage(message, suggest).sendToTarget();
+            }
         }
     }
 
