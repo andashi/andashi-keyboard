@@ -124,6 +124,10 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    inputs.file(rootProject.file("layouts.md")).withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     // androidx
     implementation("androidx.core:core-ktx:1.17.0") // 1.18.0 requires minSdk 23
