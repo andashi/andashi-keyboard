@@ -26,6 +26,7 @@
 #include "dictionary/property/ngram_context.h"
 #include "dictionary/property/word_property.h"
 #include "dictionary/structure/dictionary_structure_with_buffer_policy_factory.h"
+#include "dictionary/structure/v2/patricia_trie_policy.h"
 #include "jni.h"
 #include "jni_common.h"
 #include "suggest/core/dictionary/dictionary.h"
@@ -323,6 +324,21 @@ static jint latinime_BinaryDictionary_getNextWord(JNIEnv *env, jclass clazz,
     JniDataUtils::putBooleanToArray(env, outIsBeginningOfSentence, 0 /* index */,
             isBeginningOfSentence);
     return nextToken;
+}
+
+static jintArray latinime_BinaryDictionary_readPackedSwipeWords(JNIEnv *env, jclass clazz,
+        jlong dict) {
+    const auto *dictionary = reinterpret_cast<const Dictionary *>(dict);
+    if (!dictionary) return nullptr;
+    const auto *policy = dictionary->getDictionaryStructurePolicy();
+    const int version = policy->getHeaderStructurePolicy()->getFormatVersionNumber();
+    if (version != FormatUtils::VERSION_2 && version != FormatUtils::VERSION_201
+            && version != FormatUtils::VERSION_202) return nullptr;
+    std::vector<int> words;
+    if (!static_cast<const PatriciaTriePolicy *>(policy)->collectSwipeWords(&words)) return nullptr;
+    jintArray result = env->NewIntArray(words.size());
+    if (result && !words.empty()) env->SetIntArrayRegion(result, 0, words.size(), words.data());
+    return result;
 }
 
 static void latinime_BinaryDictionary_getWordProperty(JNIEnv *env, jclass clazz,
@@ -688,6 +704,11 @@ static const JNINativeMethod sMethods[] = {
         const_cast<char *>("getNextWordNative"),
         const_cast<char *>("(JI[I[Z)I"),
         reinterpret_cast<void *>(latinime_BinaryDictionary_getNextWord)
+    },
+    {
+        const_cast<char *>("readPackedSwipeWordsNative"),
+        const_cast<char *>("(J)[I"),
+        reinterpret_cast<void *>(latinime_BinaryDictionary_readPackedSwipeWords)
     },
     {
         const_cast<char *>("addUnigramEntryNative"),

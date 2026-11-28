@@ -8,6 +8,8 @@ package helium314.keyboard.latin.dictionary;
 
 import com.android.inputmethod.latin.BinaryDictionary;
 
+import helium314.keyboard.andashi.SwipeDecoder;
+import helium314.keyboard.andashi.SwipePoint;
 import helium314.keyboard.latin.NgramContext;
 import helium314.keyboard.latin.SuggestedWords.SuggestedWordInfo;
 import helium314.keyboard.latin.common.ComposedData;
@@ -16,6 +18,8 @@ import helium314.keyboard.latin.settings.SettingsValuesForSuggestion;
 
 import java.util.ArrayList;
 import java.util.Locale;
+import java.util.List;
+import java.util.Map;
 import java.util.concurrent.locks.ReentrantReadWriteLock;
 
 /**
@@ -31,6 +35,7 @@ public final class ReadOnlyBinaryDictionary extends Dictionary {
     private final ReentrantReadWriteLock mLock = new ReentrantReadWriteLock();
 
     private final BinaryDictionary mBinaryDictionary;
+    private SwipeDecoder mSwipeDecoder;
 
     public ReadOnlyBinaryDictionary(final String filename, final long offset, final long length,
             final boolean useFullEditDistance, final Locale locale, final String dictType) {
@@ -59,6 +64,48 @@ public final class ReadOnlyBinaryDictionary extends Dictionary {
             }
         }
         return null;
+    }
+
+    private synchronized SwipeDecoder getSwipeDecoder() {
+        if (mSwipeDecoder == null) {
+            mSwipeDecoder = new SwipeDecoder(mLocale, mBinaryDictionary.readSwipeWords());
+        }
+        return mSwipeDecoder;
+    }
+
+    void prepareSwipeDecoder() {
+        if (!mLock.readLock().tryLock()) return;
+        try {
+            if (mBinaryDictionary.isValidDictionary()) getSwipeDecoder();
+        } finally {
+            mLock.readLock().unlock();
+        }
+    }
+
+    public ArrayList<SuggestedWordInfo> getSwipeSuggestions(final List<SwipePoint> trace,
+            final Map<Integer, SwipePoint> keys, final boolean blockOffensive,
+            final float localeWeight) {
+        final ArrayList<SuggestedWordInfo> suggestions = new ArrayList<>();
+        if (!mLock.readLock().tryLock()) return suggestions;
+        try {
+            if (!mBinaryDictionary.isValidDictionary()) return suggestions;
+            for (final SwipeDecoder.Match match : getSwipeDecoder().decode(trace, keys)) {
+                final WordProperty property = mBinaryDictionary.getWordProperty(match.getWord(), false);
+                if (property == null || property.mIsNotAWord
+                        || (blockOffensive && property.mIsPossiblyOffensive)) continue;
+                final int score = (int)((400000 - match.getCost() * 100000) * localeWeight);
+                final int flags = property.mIsPossiblyOffensive
+                        ? SuggestedWordInfo.KIND_FLAG_POSSIBLY_OFFENSIVE : 0;
+                final SuggestedWordInfo suggestion = new SuggestedWordInfo(match.getWord(), "",
+                        score, SuggestedWordInfo.KIND_CORRECTION | flags, this,
+                        SuggestedWordInfo.NOT_AN_INDEX, SuggestedWordInfo.NOT_A_CONFIDENCE);
+                suggestion.mOriginalScore = score;
+                suggestions.add(suggestion);
+            }
+            return suggestions;
+        } finally {
+            mLock.readLock().unlock();
+        }
     }
 
     @Override
