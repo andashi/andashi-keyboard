@@ -26,12 +26,13 @@ import kotlin.math.roundToInt
  */
 class KeyboardGlass(
     private val ime: InputMethodService,
-    private val reloadColors: Runnable,
+    private val reloadKeyboard: Consumer<Boolean>,
 ) {
     private val manager = ime.getSystemService(WindowManager::class.java)
     private val handler = Handler(Looper.getMainLooper())
     private val resolver = ime.contentResolver
     private val uri = KeyboardLookStore.configUri(ime)
+    private val settingsUri = KeyboardSettingsConfig.configUri(ime)
     private val update = Runnable { render() }
     private var frame: View? = null
     private var panel: Dialog? = null
@@ -43,14 +44,15 @@ class KeyboardGlass(
     private var panelBlur = 0
     private val blurListener = Consumer<Boolean> { requestRender() }
     private val observer = object : ContentObserver(handler) {
-        override fun onChange(selfChange: Boolean) {
-            reloadColors.run()
+        override fun onChange(selfChange: Boolean, changedUri: android.net.Uri?) {
+            reloadKeyboard.accept(changedUri == settingsUri)
             requestRender()
         }
     }
 
     fun start() {
         resolver.registerContentObserver(uri, false, observer)
+        resolver.registerContentObserver(settingsUri, false, observer)
     }
 
     fun stop() {
