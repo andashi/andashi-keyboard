@@ -51,6 +51,33 @@ class KeyboardContrastTest {
             val look = KeyboardLook(tint = 0f, palette = KeyboardPalette(light = roles, dark = roles))
             assertReadable(look, dark = true)
             assertReadable(look, dark = false)
+            assertReadableSpaceBar(look, dark = true)
+            assertReadableSpaceBar(look, dark = false)
+        }
+    }
+
+    @Test
+    fun `the space bar and its label stay visible against a partial palette`() {
+        val look = KeyboardLook(scheme = GlassScheme.Light, floor = .2f, palette = KeyboardPalette(
+            light = PaletteRoles(surface = "#21191F", primary = "#51B1DA"),
+        ))
+        assertReadableSpaceBar(look, dark = false)
+        assertReadableSpaceBar(KeyboardLook(), dark = false)
+        assertReadableSpaceBar(KeyboardLook(), dark = true)
+    }
+
+    private fun assertReadableSpaceBar(look: KeyboardLook, dark: Boolean) {
+        val colors = look.colors(dark)
+        for (translucent in listOf(false, true)) {
+            val bed = look.keybedColor(dark, translucent)
+            for (backdrop in listOf(Color.WHITE, Color.BLACK)) {
+                val background = ColorUtils.compositeColors(bed, backdrop)
+                for (fill in listOf(colors.spaceBar, brightenOrDarken(colors.spaceBar, true))) {
+                    val surface = ColorUtils.compositeColors(fill, background)
+                    assertTrue("space bar against bed", ColorUtils.calculateContrast(surface, background) >= 3)
+                    assertTrue("space bar label", ColorUtils.calculateContrast(colors.spaceBarText, surface) >= 4.5)
+                }
+            }
         }
     }
 

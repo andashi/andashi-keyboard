@@ -130,6 +130,8 @@ internal data class KeyboardColors(
     val accent: Int,
     val bedOpacity: Int = 255,
     val actionIcon: Int = 0xffffffff.toInt(),
+    val spaceBar: Int = key,
+    val spaceBarText: Int = hint,
 )
 
 private val ColorLiteral = Regex("^#[0-9A-Fa-f]{6}$")
