@@ -2,6 +2,7 @@
 package helium314.keyboard.andashi
 
 import android.content.Context
+import android.content.SharedPreferences
 import androidx.test.core.app.ApplicationProvider
 import helium314.keyboard.latin.settings.Settings
 import kotlinx.serialization.json.jsonObject
@@ -61,5 +62,48 @@ class KeyboardSettingsConfigTest {
         assertEquals(64, config.diagnostics().getValue("configSha256").jsonPrimitive.content.length)
         assertFalse(config.apply("""{"schemaVersion":2,"keyboard":{"sounds":false}}""".toByteArray()))
         assertEquals(applied, config.config())
+    }
+
+    @Test
+    fun `failed commit restores the settings and reports failure for this upload`() {
+        assertTrue(prefs.edit().putBoolean(Settings.PREF_SOUND_ON, true).commit())
+        var failNextCommit = true
+        val failingPrefs = object : SharedPreferences by prefs {
+            override fun edit(): SharedPreferences.Editor {
+                val editor = prefs.edit()
+                if (!failNextCommit) return editor
+                return object : SharedPreferences.Editor by editor {
+                    override fun putBoolean(key: String?, value: Boolean): SharedPreferences.Editor {
+                        editor.putBoolean(key, value)
+                        return this
+                    }
+
+                    override fun putString(key: String?, value: String?): SharedPreferences.Editor {
+                        editor.putString(key, value)
+                        return this
+                    }
+
+                    override fun commit(): Boolean {
+                        failNextCommit = false
+                        // Android updates the in-memory preferences before attempting the disk write.
+                        editor.apply()
+                        return false
+                    }
+                }
+            }
+        }
+        val upload = """{"schemaVersion":2,"keyboard":{"sound":false,"numberRow":true}}""".toByteArray()
+        val before = config.config()
+        assertFalse(KeyboardSettingsConfig(failingPrefs).apply(upload))
+        val receipt = config.diagnostics()
+        assertEquals("false", receipt.getValue("success").jsonPrimitive.content)
+        assertEquals(upload.keyboardConfigSha256(), receipt.getValue("configSha256").jsonPrimitive.content)
+        assertEquals("keyboard-settings-write-failed", receipt.getValue("code").jsonPrimitive.content)
+        assertEquals(before, config.config())
+        assertFalse(prefs.contains(Settings.PREF_SHOW_NUMBER_ROW))
+
+        assertTrue(config.apply(upload))
+        assertEquals("true", config.diagnostics().getValue("success").jsonPrimitive.content)
+        assertTrue(prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW, false))
     }
 }

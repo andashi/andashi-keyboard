@@ -18,18 +18,22 @@ import java.io.File
 
 /** Translates the public keyboard document into the preferences used by the settings screen. */
 internal class KeyboardSettingsConfig(private val prefs: SharedPreferences) {
-    fun config() = buildJsonObject {
-        put("schemaVersion", SchemaVersion)
-        put("keyboard", buildJsonObject {
-            for ((name, setting) in typing) put(name, setting.read(prefs))
-            put("split", buildJsonObject {
-                for ((name, setting) in split) put(name, setting.read(prefs))
+    fun config(): JsonObject = synchronized(prefs) {
+        buildJsonObject {
+            put("schemaVersion", SchemaVersion)
+            put("keyboard", buildJsonObject {
+                for ((name, setting) in typing) put(name, setting.read(prefs))
+                put("split", buildJsonObject {
+                    for ((name, setting) in split) put(name, setting.read(prefs))
+                })
             })
-        })
+        }
     }
 
-    fun diagnostics(): JsonObject = prefs.getString(Receipt, null)?.let { json.parseToJsonElement(it) as JsonObject }
-        ?: buildJsonObject { put("success", true) }
+    fun diagnostics(): JsonObject = synchronized(prefs) {
+        prefs.getString(Receipt, null)?.let { json.parseToJsonElement(it) as JsonObject }
+            ?: buildJsonObject { put("success", true) }
+    }
 
     fun applyUpload(file: File, maxBytes: Long): Boolean =
         if (file.length() <= maxBytes) apply(file.readBytes())
@@ -48,16 +52,29 @@ internal class KeyboardSettingsConfig(private val prefs: SharedPreferences) {
         else persist(changes, hash, null)
     }
 
-    private fun persist(changes: Map<BooleanSetting, Boolean>, hash: String, error: String?): Boolean {
-        val report = buildJsonObject {
-            put("success", error == null)
-            put("configSha256", hash)
-            error?.let { put("code", it) }
+    private fun persist(changes: Map<BooleanSetting, Boolean>, hash: String, error: String?): Boolean =
+        synchronized(prefs) {
+            val previous = prefs.all
+            val editor = prefs.edit()
+            for ((setting, value) in changes) editor.putBoolean(setting.preference, value)
+            if (editor.putString(Receipt, receipt(hash, error)).commit()) return@synchronized error == null
+
+            // A failed commit can still publish the pending values in memory.
+            val rollback = prefs.edit()
+            for (setting in changes.keys) {
+                val oldValue = previous[setting.preference] as? Boolean
+                if (oldValue == null) rollback.remove(setting.preference)
+                else rollback.putBoolean(setting.preference, oldValue)
+            }
+            rollback.putString(Receipt, receipt(hash, error ?: "keyboard-settings-write-failed")).apply()
+            false
         }
-        val editor = prefs.edit()
-        for ((setting, value) in changes) editor.putBoolean(setting.preference, value)
-        return editor.putString(Receipt, report.toString()).commit() && error == null
-    }
+
+    private fun receipt(hash: String, error: String?) = buildJsonObject {
+        put("success", error == null)
+        put("configSha256", hash)
+        error?.let { put("code", it) }
+    }.toString()
 
     private fun parse(document: String): Map<BooleanSetting, Boolean> {
         val root = json.parseToJsonElement(document) as? JsonObject ?: throw IllegalArgumentException("Expected an object")
