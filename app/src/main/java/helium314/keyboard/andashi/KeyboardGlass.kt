@@ -15,8 +15,8 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import androidx.annotation.RequiresApi
+import helium314.keyboard.keyboard.KeyboardTheme
 import helium314.keyboard.latin.R
-import helium314.keyboard.latin.utils.ResourceUtils
 import java.util.function.Consumer
 import kotlin.math.roundToInt
 
@@ -96,7 +96,7 @@ class KeyboardGlass(
     private fun render() {
         val frame = frame ?: return
         val look = KeyboardLookStore.forUser(ime).read().look
-        val dark = look.usesDarkSurface(ResourceUtils.isNight(frame.resources))
+        val dark = KeyboardTheme.isAndashiDark(frame.context, look)
         val parent = ime.window?.window
         val paintedBehind = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             visible && docked && frame.isShown && frame.height > 0 && look.blurDp > 0f &&
