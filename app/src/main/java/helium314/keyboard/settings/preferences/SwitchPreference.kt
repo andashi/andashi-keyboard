@@ -63,7 +63,8 @@ fun SwitchPreference(
             return
         }
         value = newValue
-        prefs.edit { putBoolean(key, newValue) }
+        // Serialize with keyboard configuration uploads that target the same settings.
+        synchronized(prefs) { prefs.edit { putBoolean(key, newValue) } }
         onCheckedChange(newValue)
     }
     Preference(

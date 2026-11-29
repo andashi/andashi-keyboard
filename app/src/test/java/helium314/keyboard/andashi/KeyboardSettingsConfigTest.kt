@@ -13,6 +13,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.util.ReflectionHelpers
+import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 class KeyboardSettingsConfigTest {
@@ -67,8 +69,57 @@ class KeyboardSettingsConfigTest {
     @Test
     fun `failed commit restores the settings and reports failure for this upload`() {
         assertTrue(prefs.edit().putBoolean(Settings.PREF_SOUND_ON, true).commit())
+        val upload = """{"schemaVersion":2,"keyboard":{"sound":false,"numberRow":true}}""".toByteArray()
+        val before = config.config()
+        assertFalse(KeyboardSettingsConfig(failOneCommit()).apply(upload))
+        val receipt = config.diagnostics()
+        assertEquals("false", receipt.getValue("success").jsonPrimitive.content)
+        assertEquals(upload.keyboardConfigSha256(), receipt.getValue("configSha256").jsonPrimitive.content)
+        assertEquals("keyboard-settings-write-failed", receipt.getValue("code").jsonPrimitive.content)
+        assertEquals(before, config.config())
+        assertFalse(prefs.contains(Settings.PREF_SHOW_NUMBER_ROW))
+
+        assertTrue(config.apply(upload))
+        assertEquals("true", config.diagnostics().getValue("success").jsonPrimitive.content)
+        assertTrue(prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW, false))
+    }
+
+    @Test
+    fun `a split toggle during a failed upload survives the rollback`() {
+        val settings = Settings.getInstance()
+        val previousPrefs = ReflectionHelpers.getField<SharedPreferences?>(settings, "mPrefs")
+        var pendingToggle: Thread? = null
+        val failingPrefs = failOneCommit {
+            val toggle = thread(name = "split-while-upload-fails") {
+                settings.writeSplitKeyboardEnabled(true, false, false)
+            }
+            pendingToggle = toggle
+            // The toggle either reaches the upload lock or finishes before rollback.
+            fun waitingForUpload() = toggle.state == Thread.State.BLOCKED &&
+                toggle.stackTrace.firstOrNull()?.className == Settings::class.java.name
+            val deadline = System.nanoTime() + 5_000_000_000L
+            while (toggle.isAlive && !waitingForUpload() && System.nanoTime() < deadline) {
+                Thread.sleep(1)
+            }
+            assertTrue(waitingForUpload() || !toggle.isAlive)
+        }
+        try {
+            ReflectionHelpers.setField(settings, "mPrefs", failingPrefs)
+            val upload = """{"schemaVersion":2,"keyboard":{"split":{"unfolded":true}}}""".toByteArray()
+            assertFalse(KeyboardSettingsConfig(failingPrefs).apply(upload))
+            val toggle = checkNotNull(pendingToggle)
+            toggle.join(5_000)
+            assertFalse(toggle.isAlive)
+            assertTrue(Settings.readSplitKeyboardEnabled(prefs, false, false))
+        } finally {
+            pendingToggle?.join(5_000)
+            ReflectionHelpers.setField(settings, "mPrefs", previousPrefs)
+        }
+    }
+
+    private fun failOneCommit(afterInMemoryWrite: () -> Unit = {}): SharedPreferences {
         var failNextCommit = true
-        val failingPrefs = object : SharedPreferences by prefs {
+        return object : SharedPreferences by prefs {
             override fun edit(): SharedPreferences.Editor {
                 val editor = prefs.edit()
                 if (!failNextCommit) return editor
@@ -87,23 +138,11 @@ class KeyboardSettingsConfigTest {
                         failNextCommit = false
                         // Android updates the in-memory preferences before attempting the disk write.
                         editor.apply()
+                        afterInMemoryWrite()
                         return false
                     }
                 }
             }
         }
-        val upload = """{"schemaVersion":2,"keyboard":{"sound":false,"numberRow":true}}""".toByteArray()
-        val before = config.config()
-        assertFalse(KeyboardSettingsConfig(failingPrefs).apply(upload))
-        val receipt = config.diagnostics()
-        assertEquals("false", receipt.getValue("success").jsonPrimitive.content)
-        assertEquals(upload.keyboardConfigSha256(), receipt.getValue("configSha256").jsonPrimitive.content)
-        assertEquals("keyboard-settings-write-failed", receipt.getValue("code").jsonPrimitive.content)
-        assertEquals(before, config.config())
-        assertFalse(prefs.contains(Settings.PREF_SHOW_NUMBER_ROW))
-
-        assertTrue(config.apply(upload))
-        assertEquals("true", config.diagnostics().getValue("success").jsonPrimitive.content)
-        assertTrue(prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW, false))
     }
 }

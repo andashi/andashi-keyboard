@@ -433,7 +433,11 @@ public final class Settings implements SharedPreferences.OnSharedPreferenceChang
         String pref = isLandscape
                         ? (isFolded ? PREF_ENABLE_SPLIT_KEYBOARD_FOLDED_LANDSCAPE : PREF_ENABLE_SPLIT_KEYBOARD_LANDSCAPE)
                         : (isFolded ? PREF_ENABLE_SPLIT_KEYBOARD_FOLDED : PREF_ENABLE_SPLIT_KEYBOARD);
-        mPrefs.edit().putBoolean(pref, enabled).apply();
+        final SharedPreferences prefs = mPrefs;
+        // Serialize with the upload so a failed commit cannot overwrite this toggle.
+        synchronized (prefs) {
+            prefs.edit().putBoolean(pref, enabled).apply();
+        }
     }
 
     public static boolean readSplitKeyboardEnabled(SharedPreferences prefs, boolean isLandscape, boolean isFolded) {

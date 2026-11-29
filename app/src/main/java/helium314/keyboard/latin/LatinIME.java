@@ -560,6 +560,9 @@ public class LatinIME extends InputMethodService implements
             }
             final MainKeyboardView keyboardView = mKeyboardSwitcher.getMainKeyboardView();
             if (isInputViewShown() && keyboardView != null) {
+                if (settingsChanged && keyboardView.isShown()) {
+                    mKeyboardSwitcher.saveKeyboardState();
+                }
                 mKeyboardSwitcher.reloadMainKeyboard();
                 if (settingsChanged) {
                     final SettingsValues values = mSettings.getCurrent();
