@@ -71,6 +71,8 @@
     <string name="subtype_hebrew_1452_2" translatable="false">%s (1452-2)</string>
 
     <string name="english_ime_name" translatable="false">Andashi Keyboard</string>
+    <string name="theme_name_andashi_hell" translatable="false">Andashi Hell</string>
+    <string name="theme_name_andashi_dark" translatable="false">Andashi Dark</string>
     <!-- App slogan-->
     <string name="app_slogan" translatable="false">100% FOSS keyboard, based on AOSP.</string>
 

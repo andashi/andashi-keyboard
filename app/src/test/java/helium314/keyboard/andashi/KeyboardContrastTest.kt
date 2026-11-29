@@ -40,7 +40,7 @@ class KeyboardContrastTest {
     @Test
     fun `both built-in looks retain their main text and support the darkest and lightest backdrops`() {
         val look = KeyboardLook()
-        assertEquals(0xff28131f.toInt(), look.colors(dark = false).text)
+        assertEquals(0xff2a1020.toInt(), look.colors(dark = false).text)
         assertEquals(0xfffdf6fa.toInt(), look.colors(dark = true).text)
         assertReadable(look, dark = true)
         assertReadable(look, dark = false)
@@ -78,7 +78,7 @@ class KeyboardContrastTest {
         val theme = DefaultColors(
             themeStyle = "Material", hasKeyBorders = false, accent = colors.accent,
             background = colors.background, keyBackground = colors.key,
-            functionalKey = colors.key, spaceBar = colors.spaceBar,
+            functionalKey = colors.functionalKey, spaceBar = colors.spaceBar,
             keyText = colors.text, keyHintText = colors.hint,
             keyboardBackground = ColorDrawable(Color.TRANSPARENT), actionKeyIcon = colors.actionIcon,
             preserveLabelContrast = true,
@@ -114,7 +114,8 @@ class KeyboardContrastTest {
             val bed = look.keybedColor(dark, translucent)
             for (backdrop in listOf(Color.WHITE, Color.BLACK)) {
                 val background = ColorUtils.compositeColors(bed, backdrop)
-                val fills = listOf(Color.TRANSPARENT, colors.key, brightenOrDarken(colors.key, true))
+                val fills = listOf(Color.TRANSPARENT, colors.key, brightenOrDarken(colors.key, true),
+                    colors.functionalKey, brightenOrDarken(colors.functionalKey, true))
                 for (fill in fills) {
                     val key = ColorUtils.compositeColors(fill, background)
                     for (label in listOf(colors.text, colors.hint)) {

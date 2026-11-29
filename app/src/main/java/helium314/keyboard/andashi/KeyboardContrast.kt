@@ -19,21 +19,24 @@ internal fun KeyboardColors.withReadableLabels(requestedOpacity: Int): KeyboardC
     } else {
         0x29000000
     }
-    return checkNotNull(copy(key = fill).colorsAtOpacity(255))
+    return checkNotNull(copy(key = fill, functionalKey = fill).colorsAtOpacity(255))
 }
 
 private fun KeyboardColors.colorsAtOpacity(opacity: Int): KeyboardColors? {
     val bed = setAlphaComponent(background, opacity)
     val darkest = compositeColors(bed, Color.BLACK)
     val lightest = compositeColors(bed, Color.WHITE)
-    val backgrounds = listOf(Color.TRANSPARENT, key, brightenOrDarken(key, true)).flatMap { fill ->
+    val fills = listOf(Color.TRANSPARENT, key, brightenOrDarken(key, true),
+        functionalKey, brightenOrDarken(functionalKey, true))
+    val backgrounds = fills.flatMap { fill ->
         listOf(compositeColors(fill, darkest), compositeColors(fill, lightest))
     }
     val text = readableForeground(text, backgrounds, MinLabelContrast) ?: return null
     val hint = hint.takeIf { worstContrast(it, backgrounds) >= MinLabelContrast } ?: text
-    val icon = readableForeground(
-        Color.WHITE, listOf(accent, brightenOrDarken(accent, true)), MinControlContrast,
-    ) ?: Color.BLACK
+    val actionBackgrounds = listOf(accent, brightenOrDarken(accent, true)).flatMap { fill ->
+        listOf(compositeColors(fill, darkest), compositeColors(fill, lightest))
+    }
+    val icon = readableForeground(Color.WHITE, actionBackgrounds, MinControlContrast) ?: Color.BLACK
     val (bar, barLabel) = readableSpaceBar(listOf(darkest, lightest, background), hint) ?: return null
     return copy(text = text, hint = hint, bedOpacity = opacity, actionIcon = icon,
         spaceBar = bar, spaceBarText = barLabel)

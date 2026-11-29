@@ -15,6 +15,7 @@ import android.util.TypedValue
 import android.view.ContextThemeWrapper
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
+import helium314.keyboard.andashi.KeyboardLook
 import helium314.keyboard.andashi.KeyboardLookStore
 import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.AllColors
@@ -51,6 +52,8 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val STYLE_ROUNDED = "Rounded"
 
         // new themes that are just colors
+        const val THEME_ANDASHI_HELL = "andashi_hell"
+        const val THEME_ANDASHI_DARK = "andashi_dark"
         const val THEME_LIGHT = "light"
         const val THEME_HOLO_WHITE = "holo_white"
         const val THEME_DARK = "dark"
@@ -68,6 +71,7 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         const val THEME_SAND = "sand"
         const val THEME_VIOLETTE = "violette"
         fun getAvailableDefaultColors(prefs: SharedPreferences, isNight: Boolean) = listOfNotNull(
+            if (!isNight) THEME_ANDASHI_HELL else null, THEME_ANDASHI_DARK,
             if (!isNight) THEME_LIGHT else null, THEME_DARK,
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) THEME_DYNAMIC else null,
             if (prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE) == STYLE_HOLO) THEME_HOLO_WHITE else null,
@@ -135,26 +139,51 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
         @JvmStatic
         fun getColorsForCurrentTheme(context: Context): Colors {
             val prefs = context.prefs()
-            val isNight = SettingsActivity.forceNight
-                ?: (ResourceUtils.isNight(context.resources) && prefs.getBoolean(Settings.PREF_THEME_DAY_NIGHT, Defaults.PREF_THEME_DAY_NIGHT))
-            val themeName = SettingsActivity.forceTheme ?: if (isNight)
-                prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, Defaults.PREF_THEME_COLORS_NIGHT)
-            else
-                prefs.getString(Settings.PREF_THEME_COLORS, Defaults.PREF_THEME_COLORS)
-            val themeStyle = prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE)
-
-            val baseColors = getThemeColors(themeName!!, themeStyle!!, context, prefs, isNight)
-            if (SettingsActivity.forceTheme != null || SettingsActivity.forceNight != null) return baseColors
+            val themeStyle = prefs.getString(Settings.PREF_THEME_STYLE, Defaults.PREF_THEME_STYLE)!!
+            val previewTheme = previewTheme(prefs)
+            if (previewTheme != null && previewTheme != THEME_ANDASHI_HELL && previewTheme != THEME_ANDASHI_DARK) {
+                val night = SettingsActivity.forceNight ?: prefersNight(context, prefs)
+                return getThemeColors(previewTheme, themeStyle, context, prefs, night)
+            }
+            val hasBorders = prefs.getBoolean(Settings.PREF_THEME_KEY_BORDERS, Defaults.PREF_THEME_KEY_BORDERS)
             val look = KeyboardLookStore.forUser(context).read().look
-            val dark = look.usesDarkSurface(ResourceUtils.isNight(context.resources))
+            return andashiColors(look, isAndashiDark(context, look), themeStyle, hasBorders)
+        }
+
+        internal fun isAndashiDark(context: Context, look: KeyboardLook): Boolean {
+            val prefs = context.prefs()
+            when (previewTheme(prefs)) {
+                THEME_ANDASHI_HELL -> return false
+                THEME_ANDASHI_DARK -> return true
+            }
+            val dark = when (selectedTheme(prefs, prefersNight(context, prefs))) {
+                THEME_ANDASHI_HELL -> false
+                THEME_ANDASHI_DARK -> true
+                else -> ResourceUtils.isNight(context.resources)
+            }
+            return look.usesDarkSurface(dark)
+        }
+
+        private fun previewTheme(prefs: SharedPreferences): String? =
+            SettingsActivity.forceTheme ?: SettingsActivity.forceNight?.let { selectedTheme(prefs, it) }
+
+        private fun prefersNight(context: Context, prefs: SharedPreferences) =
+            ResourceUtils.isNight(context.resources) &&
+                prefs.getBoolean(Settings.PREF_THEME_DAY_NIGHT, Defaults.PREF_THEME_DAY_NIGHT)
+
+        private fun selectedTheme(prefs: SharedPreferences, night: Boolean): String =
+            if (night) prefs.getString(Settings.PREF_THEME_COLORS_NIGHT, null) ?: Defaults.PREF_THEME_COLORS_NIGHT
+            else prefs.getString(Settings.PREF_THEME_COLORS, null) ?: Defaults.PREF_THEME_COLORS
+
+        private fun andashiColors(look: KeyboardLook, dark: Boolean, themeStyle: String, hasBorders: Boolean): Colors {
             val colors = look.colors(dark)
             return DefaultColors(
-                themeStyle = baseColors.themeStyle,
-                hasKeyBorders = baseColors.hasKeyBorders,
+                themeStyle = themeStyle,
+                hasKeyBorders = hasBorders,
                 accent = colors.accent,
                 background = look.keybedColor(dark, translucent = false),
                 keyBackground = colors.key,
-                functionalKey = colors.key,
+                functionalKey = colors.functionalKey,
                 spaceBar = colors.spaceBar,
                 spaceBarText = colors.spaceBarText,
                 keyText = colors.text,

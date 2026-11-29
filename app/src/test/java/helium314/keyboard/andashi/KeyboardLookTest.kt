@@ -56,7 +56,7 @@ class KeyboardLookTest {
     @Test
     fun `higher floor increases opacity and unavailable blur uses an opaque keybed`() {
         val look = KeyboardLook()
-        assertEquals(0xcc, look.keybedColor(dark = true, translucent = true) ushr 24)
+        assertEquals(0xf5, look.keybedColor(dark = true, translucent = true) ushr 24)
         assertEquals(0xff, look.keybedColor(dark = true, translucent = false) ushr 24)
         assertEquals(0xff, look.copy(floor = 1f).keybedColor(dark = true, translucent = true) ushr 24)
     }
@@ -75,7 +75,7 @@ class KeyboardLookTest {
         val look = requireNotNull(KeyboardLook.parse(document))
         assertEquals(0xff21191f.toInt(), look.keybedColor(dark = true, translucent = false))
         assertEquals(0xfff9eaf2.toInt(), look.colors(dark = true).text)
-        assertEquals(0xff4e1b36.toInt(), look.colors(dark = true).accent)
+        assertEquals(0xf08e4a6c.toInt(), look.colors(dark = true).accent)
         assertEquals(look, KeyboardLook.parse("""{"schemaVersion":2}""", look))
         val cleared = KeyboardLook.parse("""{"schemaVersion":2,"appearance":{"theme":{"palette":{}}}}""", look)
         assertEquals(KeyboardLook(), cleared)

@@ -39,16 +39,18 @@ internal data class KeyboardLook(
 
     fun colors(dark: Boolean): KeyboardColors {
         val roles = (if (dark) palette.dark else palette.light) ?: PaletteRoles()
-        val text = roles.onSurface.argbOr(if (dark) 0xfffdf6fa else 0xff28131f)
-        // The default opacity is that of the measured Andashi Hell keyboard theme.
-        val opacity = (.8f + (tint - .22f) * .5f).coerceIn(.76f, 1f)
+        val text = roles.onSurface.argbOr(if (dark) 0xfffdf6fa else 0xff2a1020)
+        val defaultOpacity = if (dark) .96f else .92f
+        val opacity = (defaultOpacity + (tint - .22f) * .5f).coerceIn(.76f, 1f)
         val requestedAlpha = ((opacity + (1f - opacity) * floor) * 255).roundToInt()
         return KeyboardColors(
-            background = roles.surface.argbOr(if (dark) 0xff3a1b2e else 0xfffdf6fa),
+            background = roles.surface.argbOr(if (dark) 0xff0a080b else 0xfff0e8ec),
             text = text,
-            hint = roles.onSurfaceVariant.argbOr(if (dark) 0xf2fdf6fa else 0xff503240),
-            key = if (dark) 0x29ffffff else 0x233a1b2e,
-            accent = roles.primary.argbOr(if (dark) 0xff4e1b36 else 0xffe6b7cd),
+            hint = roles.onSurfaceVariant.argbOr(if (dark) 0xb8fdf6fa else 0x9e2a1020),
+            key = if (dark) 0x1affffff else 0xf5ffffff.toInt(),
+            accent = roles.primary.argbOr(0xf08e4a6c),
+            functionalKey = if (dark) 0x0dffffff else 0x122a1020,
+            spaceBar = if (dark) 0xf0bf82a0.toInt() else 0xf08e4a6c.toInt(),
         ).withReadableLabels(requestedAlpha)
     }
 
@@ -132,6 +134,7 @@ internal data class KeyboardColors(
     val actionIcon: Int = 0xffffffff.toInt(),
     val spaceBar: Int = key,
     val spaceBarText: Int = hint,
+    val functionalKey: Int = key,
 )
 
 private val ColorLiteral = Regex("^#[0-9A-Fa-f]{6}$")
