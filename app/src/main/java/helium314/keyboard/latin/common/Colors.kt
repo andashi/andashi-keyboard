@@ -15,6 +15,7 @@ import android.os.Build
 import android.view.View
 import android.widget.ImageView
 import androidx.annotation.ColorInt
+import androidx.annotation.DrawableRes
 import androidx.annotation.RequiresApi
 import androidx.core.content.ContextCompat
 import androidx.core.graphics.BlendModeColorFilterCompat
@@ -377,6 +378,7 @@ class DefaultColors (
     private var keyboardBackground: Drawable? = null,
     private val actionKeyIcon: Int? = null,
     private val preserveLabelContrast: Boolean = false,
+    @param:DrawableRes private val keyFillDrawable: Int = 0,
 ) : Colors {
     private val navBar: Int
     /** brightened or darkened variant of [background], to be used if exact background color would be
@@ -506,6 +508,13 @@ class DefaultColors (
         SUGGESTION_AUTO_CORRECT, EMOJI_CATEGORY, TOOL_BAR_KEY, TOOL_BAR_EXPAND_KEY, ONE_HANDED_MODE_BUTTON -> suggestionText
         MORE_SUGGESTIONS_HINT, SUGGESTED_WORD, SUGGESTION_TYPED_WORD, SUGGESTION_VALID_WORD -> adjustedSuggestionText
         ACTION_KEY_ICON -> actionKeyIcon ?: Color.WHITE
+    }
+
+    override fun selectAndColorDrawable(attr: TypedArray, color: ColorType): Drawable {
+        if (keyFillDrawable == 0 || (color != KEY_BACKGROUND && color != FUNCTIONAL_KEY_BACKGROUND)) {
+            return super.selectAndColorDrawable(attr, color)
+        }
+        return attr.resources.getDrawable(keyFillDrawable, null).mutate().also { setColor(it, color) }
     }
 
     override fun setColor(drawable: Drawable, color: ColorType) {

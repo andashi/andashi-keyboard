@@ -191,6 +191,10 @@ private constructor(val themeId: Int, @JvmField val mStyleId: Int) {
                 keyboardBackground = ColorDrawable(Color.TRANSPARENT),
                 actionKeyIcon = colors.actionIcon,
                 preserveLabelContrast = true,
+                // The Material bevel overlaps the key cap, so tinting both layers raises
+                // the effective opacity. Use the same rounded shape with one fill.
+                keyFillDrawable = if (!dark && hasBorders && themeStyle == STYLE_MATERIAL)
+                    R.drawable.btn_keyboard_key_pressed_lxx_base_border else 0,
             )
         }
 
