@@ -77,8 +77,7 @@ class KeyboardConfigIngestProvider : KeyboardConfigProvider() {
 
     private fun applySettings(context: Context, upload: File) {
         val settings = KeyboardSettingsConfig(context.prefs())
-        val previous = settings.config()
-        if (settings.applyUpload(upload, MaxUploadBytes) && settings.config() != previous) {
+        settings.applyUpload(upload, MaxUploadBytes) {
             context.contentResolver.notifyChange(KeyboardSettingsConfig.configUri(context), null)
         }
     }

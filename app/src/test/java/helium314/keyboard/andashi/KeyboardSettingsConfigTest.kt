@@ -14,6 +14,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.util.ReflectionHelpers
+import java.io.File
 import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
@@ -115,6 +116,33 @@ class KeyboardSettingsConfigTest {
             pendingToggle?.join(5_000)
             ReflectionHelpers.setField(settings, "mPrefs", previousPrefs)
         }
+    }
+
+    @Test
+    fun `failed upload refreshes the keyboard using the restored preferences`() {
+        val file = File.createTempFile("failed-layout-", ".json", context.cacheDir)
+        file.writeText("""{"schemaVersion":2,"keyboard":{"numberRow":true}}""")
+
+        var visibleNumberRow = false
+        val interruptedSettings = KeyboardSettingsConfig(failOneCommit {
+            // The IME can start another field while the optimistic preferences are in memory.
+            visibleNumberRow = prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW, false)
+            assertTrue(visibleNumberRow)
+        })
+        assertFalse(interruptedSettings.applyUpload(file, 4096) {
+            visibleNumberRow = prefs.getBoolean(Settings.PREF_SHOW_NUMBER_ROW, false)
+        })
+        assertFalse(visibleNumberRow)
+    }
+
+    @Test
+    fun `only changed preferences refresh the keyboard on a successful upload`() {
+        var refreshes = 0
+        val upload = """{"schemaVersion":2,"keyboard":{"numberRow":true}}""".toByteArray()
+        assertTrue(config.apply(upload) { refreshes++ })
+        assertTrue(config.apply(upload) { refreshes++ })
+        assertFalse(config.apply("invalid JSON".toByteArray()) { refreshes++ })
+        assertEquals(1, refreshes)
     }
 
     private fun failOneCommit(afterInMemoryWrite: () -> Unit = {}): SharedPreferences {

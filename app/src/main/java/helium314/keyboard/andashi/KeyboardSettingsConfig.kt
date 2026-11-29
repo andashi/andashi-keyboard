@@ -35,11 +35,11 @@ internal class KeyboardSettingsConfig(private val prefs: SharedPreferences) {
             ?: buildJsonObject { put("success", true) }
     }
 
-    fun applyUpload(file: File, maxBytes: Long): Boolean =
-        if (file.length() <= maxBytes) apply(file.readBytes())
-        else persist(emptyMap(), file.keyboardConfigSha256(), "keyboard-settings-too-large")
+    fun applyUpload(file: File, maxBytes: Long, onChanged: () -> Unit): Boolean =
+        if (file.length() <= maxBytes) apply(file.readBytes(), onChanged)
+        else persist(emptyMap(), file.keyboardConfigSha256(), "keyboard-settings-too-large", onChanged)
 
-    fun apply(bytes: ByteArray): Boolean {
+    fun apply(bytes: ByteArray, onChanged: () -> Unit = {}): Boolean {
         val changes = try {
             parse(bytes.decodeToString())
         } catch (_: IllegalArgumentException) {
@@ -48,13 +48,22 @@ internal class KeyboardSettingsConfig(private val prefs: SharedPreferences) {
             null
         }
         val hash = bytes.keyboardConfigSha256()
-        return if (changes == null) persist(emptyMap(), hash, "invalid-keyboard-settings")
-        else persist(changes, hash, null)
+        return if (changes == null) persist(emptyMap(), hash, "invalid-keyboard-settings", onChanged)
+        else persist(changes, hash, null, onChanged)
     }
 
-    private fun persist(changes: Map<BooleanSetting, Boolean>, hash: String, error: String?): Boolean =
-        synchronized(prefs) {
+    private fun persist(
+        changes: Map<BooleanSetting, Boolean>,
+        hash: String,
+        error: String?,
+        onChanged: () -> Unit,
+    ): Boolean {
+        val needsRefresh: Boolean
+        val applied = synchronized(prefs) {
             val previous = prefs.all
+            needsRefresh = changes.any { (setting, value) ->
+                value != (previous[setting.preference] as? Boolean ?: setting.default)
+            }
             val editor = prefs.edit()
             for ((setting, value) in changes) editor.putBoolean(setting.preference, value)
             if (editor.putString(Receipt, receipt(hash, error)).commit()) return@synchronized error == null
@@ -69,6 +78,10 @@ internal class KeyboardSettingsConfig(private val prefs: SharedPreferences) {
             rollback.putString(Receipt, receipt(hash, error ?: "keyboard-settings-write-failed")).apply()
             false
         }
+        // The IME may have rendered staged values while the disk write was pending.
+        if (needsRefresh) onChanged()
+        return applied
+    }
 
     private fun receipt(hash: String, error: String?) = buildJsonObject {
         put("success", error == null)
