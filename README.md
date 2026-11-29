@@ -35,6 +35,56 @@ A matching report with `success: false` describes the rejection.
 
 In a debug build, use `org.andashi.keyboard.debug` instead.
 
+## Keyboard settings file
+
+Use `keyboard.json` to set typing and layout preferences for an Android user:
+
+```json
+{
+  "schemaVersion": 2,
+  "keyboard": {
+    "swipe": true,
+    "numberRow": true,
+    "sound": false,
+    "vibration": true,
+    "split": {
+      "unfolded": true,
+      "folded": false,
+      "unfoldedLandscape": false,
+      "foldedLandscape": false
+    }
+  }
+}
+```
+
+Every setting is optional. An omitted value retains the current preference.
+The unfolded values also apply to phones without a foldable display. Swipe
+typing is enabled by default. The file updates the same preferences as the
+keyboard settings screen, and read-back includes current values from either
+source. Unknown names and values other than JSON booleans reject the upload.
+
+```sh
+adb shell content write --uri content://org.andashi.keyboard.config-ingest/keyboard.json < keyboard.json
+sha256sum keyboard.json
+adb shell content query --uri content://org.andashi.keyboard.state/keyboard-diagnostics
+```
+
+Wait for the report with the file's `configSha256`. If it reports
+`success: true`, read the current preferences.
+
+```sh
+adb shell content query --uri content://org.andashi.keyboard.state/keyboard
+```
+
+Compare the returned values with every field you set, including any `split`
+entries. Repeat the read-back while a requested value still differs. Identical
+uploads share a hash, so a matching receipt may be from an earlier attempt.
+To confirm an individual retry, add a blank line to the JSON before sending it
+again and compute the hash of the new file.
+
+Use `--user <id>` on the content commands for a specific Android profile. For
+a debug build, use `org.andashi.keyboard.debug` in the URIs.
+
 ## HeliBoard
 HeliBoard is a privacy-conscious and customizable open-source keyboard, based on AOSP / OpenBoard.
 Does not use internet permission, and thus is 100% offline.

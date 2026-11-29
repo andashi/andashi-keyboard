@@ -52,28 +52,16 @@ internal class KeyboardLookStore(private val stateFile: File) {
     @Throws(IOException::class)
     fun applyUpload(file: File, maxBytes: Long): Boolean {
         if (file.length() <= maxBytes) return apply(file.readBytes())
-        // Hash in chunks so rejected input still has a receipt without allocating its full size.
-        val digest = MessageDigest.getInstance("SHA-256")
-        file.inputStream().use { input ->
-            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-            while (true) {
-                val count = input.read(buffer)
-                if (count < 0) break
-                digest.update(buffer, 0, count)
-            }
-        }
-        return persist(KeyboardLookState(current.look, false, digest.digest().hex(), "keyboard-look-too-large"))
+        return persist(KeyboardLookState(current.look, false, file.keyboardConfigSha256(), "keyboard-look-too-large"))
     }
 
     @Synchronized
     @Throws(IOException::class)
     fun apply(document: ByteArray): Boolean {
         val candidate = KeyboardLook.parse(document.decodeToString(), current.look)
-        val hash = MessageDigest.getInstance("SHA-256").digest(document).hex()
+        val hash = document.keyboardConfigSha256()
         return persist(KeyboardLookState(candidate ?: current.look, candidate != null, hash))
     }
-
-    private fun ByteArray.hex() = joinToString("") { "%02x".format(it) }
 
     private fun persist(next: KeyboardLookState): Boolean {
         val payload = buildJsonObject {
@@ -128,3 +116,22 @@ internal class KeyboardLookStore(private val stateFile: File) {
         fun configUri(context: Context): Uri = Uri.parse("content://${context.packageName}.state/config")
     }
 }
+
+
+internal fun ByteArray.keyboardConfigSha256(): String = MessageDigest.getInstance("SHA-256").digest(this).toHex()
+
+/** Hash staged uploads in chunks so an oversized document never has to fit in memory. */
+internal fun File.keyboardConfigSha256(): String {
+    val digest = MessageDigest.getInstance("SHA-256")
+    inputStream().use { input ->
+        val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            digest.update(buffer, 0, count)
+        }
+    }
+    return digest.digest().toHex()
+}
+
+private fun ByteArray.toHex() = joinToString("") { "%02x".format(it) }

@@ -124,6 +124,15 @@ android {
     }
 }
 
+tasks.withType<Test>().configureEach {
+    inputs.files(rootProject.files("README.md", "layouts.md"))
+        .withPropertyName("linkCheckDocuments")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(layout.projectDirectory.dir("src/main"))
+        .withPropertyName("localLinkTargets")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+}
+
 dependencies {
     // androidx
     implementation("androidx.core:core-ktx:1.17.0") // 1.18.0 requires minSdk 23

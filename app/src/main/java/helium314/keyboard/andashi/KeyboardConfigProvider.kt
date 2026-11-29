@@ -13,6 +13,7 @@ import android.os.HandlerThread
 import android.os.ParcelFileDescriptor
 import android.os.Process
 import android.util.Log
+import helium314.keyboard.latin.utils.prefs
 import java.io.File
 import java.io.FileNotFoundException
 import java.io.IOException
@@ -46,7 +47,8 @@ class KeyboardConfigIngestProvider : KeyboardConfigProvider() {
     override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
         val context = shellContext()
         if (mode != "w" && mode != "wt") throw SecurityException("Keyboard config ingest is write-only")
-        if (uri.path != "/launcher.json" || uri.query != null || uri.fragment != null) {
+        val path = uri.path
+        if ((path != "/launcher.json" && path != "/keyboard.json") || uri.query != null || uri.fragment != null) {
             throw FileNotFoundException("Unknown keyboard config path")
         }
         val stagingDir = File(context.cacheDir, "appearance-uploads")
@@ -58,14 +60,11 @@ class KeyboardConfigIngestProvider : KeyboardConfigProvider() {
             ParcelFileDescriptor.open(upload, ParcelFileDescriptor.MODE_WRITE_ONLY, closeHandler) { error ->
                 try {
                     if (error == null) {
-                        val store = KeyboardLookStore.forUser(context)
-                        val previous = store.read().look
-                        if (store.applyUpload(upload, MaxUploadBytes) && store.read().look != previous) {
-                            context.contentResolver.notifyChange(KeyboardLookStore.configUri(context), null)
-                        }
+                        if (path == "/keyboard.json") applySettings(context, upload)
+                        else applyLook(context, upload)
                     }
                 } catch (_: IOException) {
-                    Log.w(Tag, "Could not persist keyboard appearance")
+                    Log.w(Tag, "Could not persist keyboard configuration")
                 } finally {
                     upload.delete()
                 }
@@ -73,6 +72,21 @@ class KeyboardConfigIngestProvider : KeyboardConfigProvider() {
         } catch (e: IOException) {
             upload.delete()
             throw e
+        }
+    }
+
+    private fun applySettings(context: Context, upload: File) {
+        val settings = KeyboardSettingsConfig(context.prefs())
+        settings.applyUpload(upload, MaxUploadBytes) {
+            context.contentResolver.notifyChange(KeyboardSettingsConfig.configUri(context), null)
+        }
+    }
+
+    private fun applyLook(context: Context, upload: File) {
+        val store = KeyboardLookStore.forUser(context)
+        val previous = store.read().look
+        if (store.applyUpload(upload, MaxUploadBytes) && store.read().look != previous) {
+            context.contentResolver.notifyChange(KeyboardLookStore.configUri(context), null)
         }
     }
 
@@ -90,10 +104,12 @@ class KeyboardConfigStateProvider : KeyboardConfigProvider() {
         selectionArgs: Array<out String>?,
         sortOrder: String?,
     ): MatrixCursor {
-        val state = KeyboardLookStore.forUser(shellContext()).read()
+        val context = shellContext()
         val value = when (uri.path) {
-            "/config" -> state.config()
-            "/diagnostics" -> state.diagnostics()
+            "/config" -> KeyboardLookStore.forUser(context).read().config()
+            "/diagnostics" -> KeyboardLookStore.forUser(context).read().diagnostics()
+            "/keyboard" -> KeyboardSettingsConfig(context.prefs()).config()
+            "/keyboard-diagnostics" -> KeyboardSettingsConfig(context.prefs()).diagnostics()
             else -> throw IllegalArgumentException("Unknown keyboard state path")
         }
         return MatrixCursor(arrayOf("json"), 1).apply { addRow(arrayOf(value.toString())) }
