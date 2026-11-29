@@ -1,0 +1,128 @@
+name: Release Andashi Keyboard
+
+on:
+  push:
+    tags: ['v[0-9]*']
+  pull_request:
+    paths:
+      - '.github/workflows/release.yml'
+      - 'scripts/**'
+      - 'app/build.gradle.kts'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.prepare.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify release tag
+        if: github.event_name == 'push'
+        run: bash scripts/validate-release-tag.sh "${GITHUB_REF_NAME}"
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android build tools
+        run: bash scripts/ensure-release-build-tools.sh
+      - name: Test release rules
+        run: bash scripts/validate-release-tag.test.sh
+      - name: Run keyboard unit tests
+        run: ./gradlew testRunTestsUnitTest
+      - name: Build unsigned release APK
+        run: ./gradlew :app:assembleRelease
+      - name: Check and stage unsigned APK
+        id: prepare
+        run: |
+          set -euo pipefail
+          version=$(sed -nE 's/^[[:space:]]*versionName = "([0-9]+\.[0-9]+\.[0-9]+)"$/\1/p' app/build.gradle.kts)
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          if [[ "$GITHUB_EVENT_NAME" == push && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo 'The annotated tag must match the APK version.' >&2
+            exit 1
+          fi
+          apks=(app/build/outputs/apk/release/*.apk)
+          [[ ${#apks[@]} == 1 && -f "${apks[0]}" ]]
+          bash scripts/check-release-apk.sh "${apks[0]}" "$version"
+          if "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify "${apks[0]}" >/dev/null 2>&1; then
+            echo 'Expected an unsigned APK.' >&2
+            exit 1
+          fi
+          mkdir -p "$RUNNER_TEMP/keyboard-unsigned"
+          cp "${apks[0]}" "$RUNNER_TEMP/keyboard-unsigned/andashi-keyboard-unsigned.apk"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: keyboard-unsigned
+          path: ${{ runner.temp }}/keyboard-unsigned/andashi-keyboard-unsigned.apk
+          if-no-files-found: error
+
+  publish:
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: keyboard-unsigned
+          path: ${{ runner.temp }}/keyboard-unsigned
+      - uses: actions/setup-java@v4
+        with:
+          java-version: '21'
+          distribution: temurin
+      - name: Install Android build tools
+        run: bash scripts/ensure-release-build-tools.sh
+      - name: Sign and verify APK
+        env:
+          KEYBOARD_RELEASE_KEYSTORE_BASE64: ${{ secrets.KEYBOARD_RELEASE_KEYSTORE_BASE64 }}
+          KEYBOARD_RELEASE_KEYSTORE_PASSWORD: ${{ secrets.KEYBOARD_RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          set -euo pipefail
+          [[ -n "$KEYBOARD_RELEASE_KEYSTORE_BASE64" && -n "$KEYBOARD_RELEASE_KEYSTORE_PASSWORD" ]]
+          expected=$(cat scripts/release-cert.sha256)
+          [[ "$expected" =~ ^[0-9a-f]{64}$ ]]
+          umask 077
+          key=$(mktemp "$RUNNER_TEMP/keyboard-keystore.XXXXXX")
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYBOARD_RELEASE_KEYSTORE_BASE64" | base64 --decode > "$key"
+          build_tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir -p "$RUNNER_TEMP/keyboard-release"
+          cd "$RUNNER_TEMP/keyboard-release"
+          "$build_tools/apksigner" sign --ks "$key" --ks-type PKCS12 --ks-key-alias andashi-keyboard \
+            --ks-pass env:KEYBOARD_RELEASE_KEYSTORE_PASSWORD --out andashi-keyboard.apk \
+            "$RUNNER_TEMP/keyboard-unsigned/andashi-keyboard-unsigned.apk"
+          bash "$GITHUB_WORKSPACE/scripts/check-release-apk.sh" andashi-keyboard.apk "$RELEASE_VERSION"
+          "$build_tools/apksigner" verify --print-certs andashi-keyboard.apk > CERTS.txt
+          actual=$(sed -n 's/^Signer #[0-9][0-9]* certificate SHA-256 digest: //p' CERTS.txt)
+          if [[ "$actual" != "$expected" ]]; then
+            echo 'APK signer did not match the pinned release certificate.' >&2
+            exit 1
+          fi
+          sha256sum andashi-keyboard.apk CERTS.txt > SHA256SUMS
+          sha256sum --strict --check SHA256SUMS
+      - name: Publish annotated release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          git tag -l --format='%(contents)' "$tag" > "$RUNNER_TEMP/keyboard-release-notes.md"
+          cd "$RUNNER_TEMP/keyboard-release"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --verify-tag \
+            --title "Andashi Keyboard ${tag#v}" --notes-file "$RUNNER_TEMP/keyboard-release-notes.md" \
+            andashi-keyboard.apk SHA256SUMS CERTS.txt

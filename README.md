@@ -6,6 +6,21 @@ locally using the active key positions, including on split layouts. Turn off
 **Glide typing** under **Gesture typing** in the keyboard settings. Existing
 compatible gesture libraries can still be selected in Advanced settings.
 
+## Andashi releases
+
+Download `andashi-keyboard.apk` from the [Andashi Keyboard releases](https://github.com/andashi/andashi-keyboard/releases).
+Download `SHA256SUMS` and `CERTS.txt` into the same directory. Verify the
+files with `sha256sum --strict --check SHA256SUMS`, then use
+`apksigner verify --print-certs andashi-keyboard.apk` and compare the signer
+SHA-256 digest with `scripts/release-cert.sha256` at the release tag.
+
+Releases use annotated `vMAJOR.MINOR.PATCH` tags on `heliboard-v4.1`. Set
+the matching `versionName` and increment `versionCode` before tagging.
+The tag annotation supplies the release notes. The workflow builds and tests
+the APK before signing it with the dedicated Andashi Keyboard release key.
+
+## Andashi Home appearance
+
 The keyboard uses the shared Andashi Home look from `launcher.json`. Its
 appearance follows `appearance.glass.blur`, `.tint`, `.floor`, and `.scheme`,
 and the active light or dark palette's `surface`, `onSurface`,
