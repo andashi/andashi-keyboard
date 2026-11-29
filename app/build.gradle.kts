@@ -125,7 +125,12 @@ android {
 }
 
 tasks.withType<Test>().configureEach {
-    inputs.file(rootProject.file("layouts.md")).withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.files(rootProject.files("README.md", "layouts.md"))
+        .withPropertyName("linkCheckDocuments")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    inputs.dir(layout.projectDirectory.dir("src/main"))
+        .withPropertyName("localLinkTargets")
+        .withPathSensitivity(PathSensitivity.RELATIVE)
 }
 
 dependencies {
