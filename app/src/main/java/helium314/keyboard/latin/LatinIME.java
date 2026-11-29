@@ -552,14 +552,19 @@ public class LatinIME extends InputMethodService implements
 
         loadSettings();
         mKeyboardGlass = new KeyboardGlass(this, settingsChanged -> {
-            if (settingsChanged) loadSettings();
-            mKeyboardSwitcher.setThemeNeedsReload();
-            mKeyboardSwitcher.updateKeyboardTheme(mDisplayContext);
-            if (isInputViewShown() && mKeyboardSwitcher.getMainKeyboardView() != null) {
+            if (settingsChanged) {
+                loadSettings();
+            } else {
+                mKeyboardSwitcher.setThemeNeedsReload();
+                mKeyboardSwitcher.updateKeyboardTheme(mDisplayContext);
+            }
+            final MainKeyboardView keyboardView = mKeyboardSwitcher.getMainKeyboardView();
+            if (isInputViewShown() && keyboardView != null) {
                 mKeyboardSwitcher.reloadMainKeyboard();
                 if (settingsChanged) {
                     final SettingsValues values = mSettings.getCurrent();
-                    mKeyboardSwitcher.getMainKeyboardView().setGestureHandlingEnabledByUser(
+                    keyboardView.setSlidingKeyInputPreviewEnabled(values.mSlidingKeyInputPreviewEnabled);
+                    keyboardView.setGestureHandlingEnabledByUser(
                             values.mGestureInputEnabled, values.mGestureTrailEnabled,
                             values.mGestureFloatingPreviewTextEnabled);
                 }

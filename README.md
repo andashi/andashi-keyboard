@@ -70,11 +70,17 @@ adb shell content query --uri content://org.andashi.keyboard.state/keyboard-diag
 ```
 
 Wait for the report with the file's `configSha256`. If it reports
-`success: true`, read the current preferences:
+`success: true`, read the current preferences.
 
 ```sh
 adb shell content query --uri content://org.andashi.keyboard.state/keyboard
 ```
+
+Compare the returned values with every field you set, including any `split`
+entries. Repeat the read-back while a requested value still differs. Identical
+uploads share a hash, so a matching receipt may be from an earlier attempt.
+To confirm an individual retry, add a blank line to the JSON before sending it
+again and compute the hash of the new file.
 
 Use `--user <id>` on the content commands for a specific Android profile. For
 a debug build, use `org.andashi.keyboard.debug` in the URIs.
