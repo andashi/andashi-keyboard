@@ -3,9 +3,15 @@ package helium314.keyboard.andashi
 
 import android.content.Context
 import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.Color
+import android.view.ContextThemeWrapper
+import androidx.core.graphics.ColorUtils.calculateContrast
+import androidx.core.graphics.ColorUtils.compositeColors
 import androidx.test.core.app.ApplicationProvider
 import helium314.keyboard.keyboard.KeyboardTheme
+import helium314.keyboard.latin.R
 import helium314.keyboard.latin.common.ColorType
 import helium314.keyboard.latin.settings.Defaults
 import helium314.keyboard.latin.settings.Settings
@@ -15,14 +21,21 @@ import helium314.keyboard.settings.SettingsActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 class KeyboardFactoryLookTest {
+    @Before
+    fun clearSavedPreferences() {
+        assertTrue(ApplicationProvider.getApplicationContext<Context>().prefs().edit().clear().commit())
+    }
+
     @Test
-    fun `a fresh install starts with Andashi Hell in daytime`() {
+    fun `a fresh install starts with the Andashi Hell canvas palette in daytime`() {
         val context = themedContext(dark = false)
         val prefs = context.prefs()
         val colors = KeyboardTheme.getColorsForCurrentTheme(context)
@@ -31,12 +44,13 @@ class KeyboardFactoryLookTest {
         assertEquals("Andashi Hell", Defaults.PREF_THEME_COLORS.getStringResourceOrName("theme_name_", context))
         assertTrue(KeyboardTheme.getAvailableDefaultColors(prefs, false).contains(Defaults.PREF_THEME_COLORS))
         assertTrue(colors.hasKeyBorders)
-        assertEquals(0xebf0e8ec.toInt(), look.keybedColor(dark = false, translucent = true))
-        assertEquals(0xf5ffffff.toInt(), colors.get(ColorType.KEY_BACKGROUND))
-        assertEquals(0x122a1020, colors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND))
-        assertEquals(0xff2a1020.toInt(), colors.get(ColorType.KEY_TEXT))
-        assertEquals(0xf08e4a6c.toInt(), colors.get(ColorType.ACTION_KEY_BACKGROUND))
-        assertRoseSpaceBar(colors.get(ColorType.SPACE_BAR_BACKGROUND))
+        assertEquals(0xcc3a1b2e.toInt(), look.keybedColor(dark = false, translucent = true))
+        assertEquals(0x29ffffff, colors.get(ColorType.KEY_BACKGROUND))
+        assertEquals(0x29ffffff, colors.get(ColorType.FUNCTIONAL_KEY_BACKGROUND))
+        assertEquals(0xfffdf6fa.toInt(), colors.get(ColorType.KEY_TEXT))
+        assertEquals(0xff4e1b36.toInt(), colors.get(ColorType.ACTION_KEY_BACKGROUND))
+        assertEquals(0xf2fdf6fa.toInt(), colors.get(ColorType.KEY_HINT_TEXT))
+        assertEquals(0xffecdce4.toInt(), colors.get(ColorType.SPACE_BAR_BACKGROUND))
         assertEquals(24f, look.blurDp)
     }
 
@@ -71,7 +85,7 @@ class KeyboardFactoryLookTest {
         val context = themedContext(dark = true)
         assertTrue(context.prefs().edit().putBoolean(Settings.PREF_THEME_DAY_NIGHT, false).commit())
         assertFalse(KeyboardTheme.isAndashiDark(context, KeyboardLook()))
-        assertEquals(0xff2a1020.toInt(), KeyboardTheme.getColorsForCurrentTheme(context).get(ColorType.KEY_TEXT))
+        assertEquals(0x29ffffff, KeyboardTheme.getColorsForCurrentTheme(context).get(ColorType.FUNCTIONAL_KEY_BACKGROUND))
         assertTrue(KeyboardTheme.isAndashiDark(context, KeyboardLook(scheme = GlassScheme.Dark)))
     }
 
@@ -84,6 +98,37 @@ class KeyboardFactoryLookTest {
             assertEquals(0xfffdf6fa.toInt(), KeyboardTheme.getColorsForCurrentTheme(context).get(ColorType.KEY_TEXT))
         } finally {
             SettingsActivity.forceTheme = null
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `daytime key labels are readable on the rendered keys over white`() {
+        val context = themedContext(dark = false)
+        val theme = ContextThemeWrapper(context, KeyboardTheme.getKeyboardTheme(context).mStyleId)
+        val colors = KeyboardTheme.getColorsForCurrentTheme(context)
+        val look = KeyboardLookStore.forUser(context).read().look
+        val bed = compositeColors(look.keybedColor(dark = false, translucent = true), Color.WHITE)
+        val attributes = theme.obtainStyledAttributes(null, R.styleable.KeyboardView,
+            R.attr.keyboardViewStyle, R.style.KeyboardView)
+        try {
+            for (fill in listOf(ColorType.KEY_BACKGROUND, ColorType.FUNCTIONAL_KEY_BACKGROUND)) {
+                val drawable = colors.selectAndColorDrawable(attributes, fill)
+                val bitmap = Bitmap.createBitmap(80, 80, Bitmap.Config.ARGB_8888)
+                for (pressed in listOf(false, true)) {
+                    bitmap.eraseColor(bed)
+                    drawable.state = if (pressed) intArrayOf(android.R.attr.state_pressed) else intArrayOf()
+                    drawable.setBounds(0, 0, bitmap.width, bitmap.height)
+                    drawable.draw(Canvas(bitmap))
+                    val background = bitmap.getPixel(bitmap.width / 2, bitmap.height / 2)
+                    for (label in listOf(ColorType.KEY_TEXT, ColorType.KEY_HINT_TEXT)) {
+                        val ratio = calculateContrast(colors.get(label), background)
+                        assertTrue("$label on $fill (pressed=$pressed) has contrast $ratio", ratio >= 4.5)
+                    }
+                }
+            }
+        } finally {
+            attributes.recycle()
         }
     }
 

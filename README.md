@@ -21,8 +21,8 @@ the APK before signing it with the dedicated Andashi Keyboard release key.
 
 ## Andashi Home appearance
 
-A fresh install uses Andashi Hell by day and Andashi Dark at night, with filled
-keys and 24 dp of blur on devices that support it. The keyboard can also use
+A fresh install uses the Andashi Hell v2 palette by day and Andashi Dark
+at night, with filled keys and 24 dp of blur on devices that support it. The keyboard can also use
 the shared Andashi Home look from `launcher.json`. Its appearance follows `appearance.glass.blur`, `.tint`, `.floor`, and `.scheme`,
 and the active light or dark palette's `surface`, `onSurface`,
 `onSurfaceVariant`, and `primary` roles. On Android 12 and later, devices

@@ -40,7 +40,7 @@ class KeyboardContrastTest {
     @Test
     fun `both built-in looks retain their main text and support the darkest and lightest backdrops`() {
         val look = KeyboardLook()
-        assertEquals(0xff2a1020.toInt(), look.colors(dark = false).text)
+        assertEquals(0xfffdf6fa.toInt(), look.colors(dark = false).text)
         assertEquals(0xfffdf6fa.toInt(), look.colors(dark = true).text)
         assertReadable(look, dark = true)
         assertReadable(look, dark = false)
