@@ -25,7 +25,7 @@ jobs:
           persist-credentials: false
       - name: Verify release tag
         if: github.event_name == 'push'
-        run: bash scripts/validate-release-tag.sh "${GITHUB_REF_NAME}"
+        run: bash scripts/validate-release-tag.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - uses: actions/setup-java@v4
         with:
           java-version: '21'
@@ -76,6 +76,8 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Verify release tag
+        run: bash scripts/validate-release-tag.sh "$GITHUB_REF_NAME" "$GITHUB_SHA"
       - uses: actions/download-artifact@v4
         with:
           name: keyboard-unsigned
