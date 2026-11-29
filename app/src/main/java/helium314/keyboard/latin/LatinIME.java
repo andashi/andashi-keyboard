@@ -921,12 +921,16 @@ public class LatinIME extends InputMethodService implements
         if (mainKeyboardView == null) {
             return;
         }
+        final Keyboard keyboard = switcher.getKeyboard();
+        final boolean reloadKeyboardLayout = isDifferentTextField || keyboard == null
+                || keyboard.mId.getNumberRowEnabled() != currentSettingsValues.mShowsNumberRow
+                || keyboard.mId.isSplitLayout() != currentSettingsValues.mIsSplitKeyboardEnabled;
 
         // Update to a gesture consumer with the current editor and IME state.
         mGestureConsumer = GestureConsumer.newInstance(editorInfo,
                 mInputLogic.getPrivateCommandPerformer(),
                 mRichImm.getCurrentSubtypeLocale(),
-                switcher.getKeyboard());
+                keyboard);
 
         // Forward this event to the accessibility utilities, if enabled.
         final AccessibilityUtils accessUtils = AccessibilityUtils.Companion.getInstance();
@@ -987,7 +991,7 @@ public class LatinIME extends InputMethodService implements
             needToCallLoadKeyboardLater = false;
         }
 
-        if (isDifferentTextField) {
+        if (reloadKeyboardLayout) {
             mainKeyboardView.closing();
             suggest.setAutoCorrectionThreshold(currentSettingsValues.mAutoCorrectionThreshold);
             switcher.reloadMainKeyboard();
